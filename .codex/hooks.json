@@ -1,0 +1,21 @@
+{
+  "_comment": "Codex-зеркало хуков офиса. Bash-скрипты ОБЩИЕ с Claude Code (.claude/hooks/) — один источник. Схема совпадает со settings.json Claude: событие → matcher → hooks[type:command]. Пути относительные (репо-корень). Codex-схема stdin отличается от Claude: prompt-inject детект-по-промпту деградирует мягко, инжект [now]/[focus] работает. См. README раздел «Нюансы под Codex».",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          { "type": "command", "command": "bash .claude/hooks/git-safety.sh snapshot" },
+          { "type": "command", "command": "bash .claude/hooks/session-load.sh" }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash .claude/hooks/prompt-inject.sh" }
+        ]
+      }
+    ]
+  }
+}

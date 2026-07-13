@@ -1,0 +1,33 @@
+# Codex-конфиг офиса (проектный слой). Дополняет глобальный ~/.codex/config.toml.
+# Правь под себя. Секреты сюда НЕ писать (файл под git). Ключи MCP — через env-переменные.
+
+# ── Песочница и разрешения ─────────────────────────────────────────────────
+# workspace-write: агент читает/пишет в пределах папки офиса, наружу — нет.
+# Сеть по умолчанию выключена — включай осознанно (см. ниже), это защита от утечки.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"   # спрашивает при выходе за песочницу; "never" — без спроса (осторожно)
+
+[sandbox_workspace_write]
+network_access = false           # true — если агенту реально нужен интернет (MCP/деплой)
+
+# ── MCP-серверы (зеркало .mcp.json для Claude Code) ────────────────────────
+# Дизайн-стек офиса. Формат Codex = TOML (у Claude — JSON). Моста нет: при добавлении
+# сервера правь ОБА файла. Ключи — через *.env, не в открытую.
+
+[mcp_servers.magic-ui]
+command = "npx"
+args = ["-y", "@magicuidesign/mcp@latest"]
+
+[mcp_servers.reactbits]
+command = "npx"
+args = ["-y", "reactbits-dev-mcp-server"]
+
+[mcp_servers.aceternity-ui]
+command = "npx"
+args = ["-y", "aceternityui-mcp"]
+
+[mcp_servers.21st-magic]
+command = "npx"
+args = ["-y", "@21st-dev/magic@latest"]
+[mcp_servers.21st-magic.env]
+API_KEY = "YOUR_21ST_DEV_API_KEY"   # замени на свой ключ или пробрось через окружение

@@ -1,0 +1,5 @@
+# CODEOWNERS — подсказка GitHub'у кого звать на review.
+# Подставь свои GitHub-хендлы (владелец офиса + команда).
+
+# По умолчанию — назначенные ревьюеры
+*                @your-org-owner @your-org-reviewer
