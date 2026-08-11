@@ -8,6 +8,9 @@ tracking/daily/*/
 # Метрики инстанса — рабочий файл создаётся из metrics.template.jsonl при онбординге.
 # В git живёт только шаблон (tracking/metrics.template.jsonl), рабочие — НЕ коммитим.
 tracking/metrics-20*.jsonl
+tracking/metrics-20*.jsonl.bak
+tracking/metrics-20*.jsonl.broken
+tracking/metrics-20*.jsonl.tmp
 
 # Свёрнутое сырьё и архив
 _archive/*
@@ -27,6 +30,10 @@ core/what-works.md
 goals.md
 state.md
 
+# Конфиг инстанса (таймзона человека) — создаётся установщиком
+config.json
+.gitignore.bak.*
+
 # Внутренние процессные доки (планы/ревью с owner-контекстом) — НЕ часть публичного пака, держим локально
 docs/plans/
 docs/review/
@@ -35,3 +42,5 @@ docs/REVIEW-PLAN.md
 # Системное
 .DS_Store
 *.log
+__pycache__/
+*.pyc
