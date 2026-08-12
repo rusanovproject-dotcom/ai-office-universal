@@ -356,6 +356,45 @@ class WeekTest(unittest.TestCase):
         self.assertAlmostEqual(bars["delta"], 2.0, places=2)
 
 
+class BlockerRepeatTest(unittest.TestCase):
+    """Один и тот же затык подряд — это паттерн, и его должен ловить скрипт, а не память модели."""
+
+    def test_third_day_in_a_row(self):
+        rows = [
+            {"date": "2026-08-10", "blocker": "залипал в телефоне"},
+            {"date": "2026-08-11", "blocker": "Залипал в телефоне."},
+            {"date": "2026-08-12", "blocker": "залипал  в телефоне"},
+        ]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 3)
+
+    def test_different_blocker_resets(self):
+        rows = [
+            {"date": "2026-08-10", "blocker": "залипал в телефоне"},
+            {"date": "2026-08-11", "blocker": "боялся звонить"},
+            {"date": "2026-08-12", "blocker": "боялся звонить"},
+        ]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 2)
+
+    def test_gap_day_breaks_the_chain(self):
+        rows = [
+            {"date": "2026-08-10", "blocker": "залипал в телефоне"},
+            {"date": "2026-08-12", "blocker": "залипал в телефоне"},
+        ]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 1)
+
+    def test_freeze_day_is_stepped_over(self):
+        rows = [
+            {"date": "2026-08-10", "blocker": "залипал в телефоне"},
+            {"date": "2026-08-11", "day_type": "freeze"},
+            {"date": "2026-08-12", "blocker": "залипал в телефоне"},
+        ]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 2)
+
+    def test_no_blocker_today(self):
+        rows = [{"date": "2026-08-12", "day_score": 7}]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 0)
+
+
 class ValidationTest(unittest.TestCase):
     def test_day_score_out_of_range_rejected(self):
         with self.assertRaises(coachlib.ValidationError):

@@ -211,7 +211,8 @@ class ReportTest(unittest.TestCase):
         res = run("report.py", "--date", "2026-08-11", "--texts", "-",
                   root=self.root, now="2026-08-11T22:00:00", stdin=texts)
         blocker_line = [ln for ln in res.stdout.splitlines() if ln.startswith("затык")][0]
-        self.assertIn("—", blocker_line, "пропуск показываем прочерком")
+        self.assertIn("не назван", blocker_line, "пропуск виден как дыра")
+        self.assertNotIn("—", res.stdout, "длинных тире в речи коуча нет")
         payload = json.loads(
             run("report.py", "--date", "2026-08-11", "--texts", "-", "--json",
                 root=self.root, now="2026-08-11T22:00:00", stdin=texts).stdout

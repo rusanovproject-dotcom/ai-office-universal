@@ -364,6 +364,39 @@ def streak(rows: list, today: date) -> int:
     return count
 
 
+def _norm_blocker(text) -> str:
+    if not isinstance(text, str):
+        return ""
+    return " ".join(text.lower().replace("ё", "е").strip(" .!,;:").split())
+
+
+def blocker_repeat(rows: list, today: date) -> int:
+    """Сколько дней подряд (включая сегодня) звучит ОДИН и тот же затык.
+
+    3 и больше — повод назвать паттерн вслух. Заморозка перешагивается (человек в паузе,
+    а не сменил затык), пропущенный день цепь рвёт.
+    """
+    index = {row["date"]: row for row in rows}
+    today_row = index.get(today.isoformat())
+    current = _norm_blocker((today_row or {}).get("blocker"))
+    if not current:
+        return 0
+    count = 0
+    cursor = today
+    while True:
+        row = index.get(cursor.isoformat())
+        if row is None:
+            break
+        if row.get("day_type") == "freeze":
+            cursor -= timedelta(days=1)
+            continue
+        if _norm_blocker(row.get("blocker")) != current:
+            break
+        count += 1
+        cursor -= timedelta(days=1)
+    return count
+
+
 def best_streak(rows: list) -> int:
     if not rows:
         return 0

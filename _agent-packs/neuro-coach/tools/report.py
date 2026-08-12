@@ -82,7 +82,7 @@ def charge_text(row: dict | None):
     return f"~{round(value * 10)}%" + (" (прикидка)" if estimate else "")
 
 
-def render(day: date, row, mode, streak, best, week, texts) -> str:
+def render(day: date, row, mode, streak, best, week, texts, blocker_repeat: int = 0) -> str:
     head = f"🗓 {human_date(day)}"
     if texts.get("focus_week"):
         head += f" · ★ фокус недели: {texts['focus_week']}"
@@ -94,7 +94,7 @@ def render(day: date, row, mode, streak, best, week, texts) -> str:
         streak_line += f" · лучший {best}"
 
     if mode == "freeze":
-        return "\n".join([f"{head} · заморозка — день не пишем", streak_line])
+        return "\n".join([f"{head} · заморозка, день не пишем", streak_line])
 
     day_bits = []
     if row and row.get("day_score") is not None:
@@ -131,7 +131,10 @@ def render(day: date, row, mode, streak, best, week, texts) -> str:
         if key == "blocker" and not value:
             value = (row or {}).get("blocker")
         if key == "blocker":
-            body.append(f"затык: {value or '—'}")
+            line = f"затык: {value or 'пока не назван'}"
+            if value and blocker_repeat >= 3:
+                line += f" ({blocker_repeat}-й день подряд)"
+            body.append(line)
         elif value:
             body.append(f"{label}: {value}")
     if texts.get("facts"):
@@ -189,6 +192,7 @@ def main(argv=None) -> int:
     best = coachlib.best_streak(rows)
     week = coachlib.week_bars(rows, day, field=args.field)
     blocker_missing = not (texts.get("blocker") or (row or {}).get("blocker"))
+    repeat = coachlib.blocker_repeat(rows, day)
 
     if args.json:
         print(
@@ -201,6 +205,7 @@ def main(argv=None) -> int:
                     "streak": streak,
                     "best": best,
                     "blocker_missing": blocker_missing,
+                    "blocker_repeat": repeat,
                     "row_missing": row is None,
                     "week": {
                         "cells": week["cells"],
@@ -212,14 +217,14 @@ def main(argv=None) -> int:
                         "delta": week["delta"],
                     },
                     "texts": texts,
-                    "report": render(day, row, mode, streak, best, week, texts),
+                    "report": render(day, row, mode, streak, best, week, texts, repeat),
                 },
                 ensure_ascii=False,
             )
         )
         return 0
 
-    print(render(day, row, mode, streak, best, week, texts))
+    print(render(day, row, mode, streak, best, week, texts, repeat))
     return 0
 
 
