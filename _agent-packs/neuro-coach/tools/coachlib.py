@@ -211,6 +211,37 @@ def charge(row: dict, peak: float = DEFAULT_SLEEP_PEAK):
 # --------------------------------------------------------------------------------------
 
 
+SNAPSHOT_KEEP = 7
+
+
+def snapshot(path: Path, tracking: Path, tag: str = "") -> Path:
+    """Снимок файла ПЕРЕД перезаписью. Слот не один: иначе второй чек затирает единственный откат.
+
+    Имя — `metrics-YYYY.jsonl.bak.<время>`, старые чистятся, остаётся последние SNAPSHOT_KEEP.
+    """
+    stamp = now().strftime("%Y%m%d-%H%M%S")
+    suffix = f".bak.{stamp}{('-' + tag) if tag else ''}"
+    target = tracking / (path.name + suffix)
+    counter = 0
+    while target.exists():  # два сохранения в одну секунду
+        counter += 1
+        target = tracking / f"{path.name}{suffix}-{counter}"
+    target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    old = sorted(tracking.glob(path.name + ".bak.*"))
+    for extra in old[:-SNAPSHOT_KEEP]:
+        try:
+            extra.unlink()
+        except OSError:
+            pass
+    return target
+
+
+def snapshots(tracking: Path, name: str) -> list:
+    """Снимки от свежего к старому."""
+    return sorted(tracking.glob(name + ".bak.*"), reverse=True)
+
+
 def merge_rows(rows: list) -> dict:
     """Сводит несколько строк одной даты в одну: позднее значение перекрывает раннее."""
     merged: dict = {}
@@ -314,9 +345,7 @@ class Store:
             if path.exists():
                 if path.read_text(encoding="utf-8") == payload:
                     continue
-                (self.tracking / f"metrics-{year}.jsonl.bak").write_text(
-                    path.read_text(encoding="utf-8"), encoding="utf-8"
-                )
+                snapshot(path, self.tracking)
             tmp = path.with_suffix(".jsonl.tmp")
             tmp.write_text(payload, encoding="utf-8")
             os.replace(tmp, path)

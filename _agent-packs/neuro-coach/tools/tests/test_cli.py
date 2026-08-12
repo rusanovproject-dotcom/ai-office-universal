@@ -410,6 +410,100 @@ class MorningStreakTest(unittest.TestCase):
         self.assertIn("стрик", res.stdout.lower())
 
 
+class TimezoneTest(unittest.TestCase):
+    """Таймзона взята с машины: на сервере это UTC, а человек живёт в своём поясе."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "tracking").mkdir()
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "settings.json").write_text(
+            json.dumps({"permissions": {"allow": ["Bash(python3 tools/checkin.py:*)",
+                                                  "Bash(python3 tools/report.py:*)",
+                                                  "Bash(python3 tools/doctor.py:*)"]}}), encoding="utf-8")
+        (self.root / ".gitignore").write_text(
+            "tracking/metrics-*.jsonl\ntracking/daily/**\nopen-loops.md\nstate.md\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_doctor_warns_when_config_tz_far_from_system(self):
+        (self.root / "config.json").write_text('{"tz": "Pacific/Auckland", "day_rollover": "05:00"}', encoding="utf-8")
+        out = run("doctor.py", root=self.root, now="2026-08-12T10:00:00").stdout
+        self.assertIn("часов", out.lower(), out)
+        self.assertIn("Pacific/Auckland", out)
+
+    def test_doctor_quiet_when_tz_matches(self):
+        import time
+
+        local = "Europe/Moscow" if time.timezone == -10800 else None
+        if local is None:
+            self.skipTest("системная зона не Москва — сравнивать нечего")
+        (self.root / "config.json").write_text('{"tz": "Europe/Moscow", "day_rollover": "05:00"}', encoding="utf-8")
+        out = run("doctor.py", root=self.root, now="2026-08-12T10:00:00").stdout
+        self.assertNotIn("расходится", out)
+
+    def test_installer_takes_tz_from_env(self):
+        pack = TOOLS.parent
+        subprocess.run(["rsync", "-a", "--exclude", "__pycache__", f"{pack}/", f"{self.root}/"],
+                       check=True, capture_output=True)
+        (self.root / "config.json").unlink(missing_ok=True)
+        env = dict(os.environ, COACH_TZ="Asia/Novosibirsk")
+        res = subprocess.run(["bash", "scripts/install.sh"], cwd=self.root, capture_output=True, text=True, env=env)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        cfg = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["tz"], "Asia/Novosibirsk")
+
+
+class RestoreTest(unittest.TestCase):
+    """Человеку нужна не диагностика, а «верни как было»."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "tracking").mkdir()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def rows(self):
+        path = self.root / "tracking" / "metrics-2026.jsonl"
+        return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+    def test_snapshots_rotate_not_overwrite(self):
+        for day, score in (("2026-08-10", 6), ("2026-08-11", 7), ("2026-08-12", 8)):
+            run("checkin.py", "--date", day, "--day-score", str(score), "--check-done", "full",
+                root=self.root, now="2026-08-12T22:00:00")
+        snaps = sorted((self.root / "tracking").glob("metrics-2026.jsonl.bak*"))
+        self.assertGreaterEqual(len(snaps), 2, "снимок один и перезаписывается — откатываться некуда")
+
+    def test_restore_lists_and_applies(self):
+        run("checkin.py", "--date", "2026-08-10", "--day-score", "6", "--check-done", "full",
+            root=self.root, now="2026-08-10T22:00:00")
+        run("checkin.py", "--date", "2026-08-11", "--day-score", "7", "--check-done", "full",
+            root=self.root, now="2026-08-11T22:00:00")
+        listing = run("restore.py", root=self.root, now="2026-08-12T10:00:00")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertIn("1", listing.stdout, "снимки нумеруются, чтобы человек мог выбрать")
+
+        # ломаем файл руками, как это делает человек или сбой
+        (self.root / "tracking" / "metrics-2026.jsonl").write_text("", encoding="utf-8")
+        applied = run("restore.py", "--apply", "1", root=self.root, now="2026-08-12T10:05:00")
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertGreaterEqual(len(self.rows()), 1, "восстановление не вернуло данные")
+
+    def test_restore_keeps_broken_version_before_applying(self):
+        run("checkin.py", "--date", "2026-08-10", "--day-score", "6", "--check-done", "full",
+            root=self.root, now="2026-08-10T22:00:00")
+        run("checkin.py", "--date", "2026-08-11", "--day-score", "7", "--check-done", "full",
+            root=self.root, now="2026-08-11T22:00:00")
+        (self.root / "tracking" / "metrics-2026.jsonl").write_text("сломано\n", encoding="utf-8")
+        run("restore.py", "--apply", "1", root=self.root, now="2026-08-12T10:00:00")
+        rescued = list((self.root / "tracking").glob("*before-restore*"))
+        self.assertTrue(rescued, "версия до восстановления должна сохраниться")
+
+
 class PrivacyTest(unittest.TestCase):
     """Защита записей проверяется фактом игнорирования в git, а не подстрокой в .gitignore."""
 

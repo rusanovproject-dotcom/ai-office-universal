@@ -205,9 +205,9 @@ class StoreUpsertTest(unittest.TestCase):
         store2 = coachlib.Store(self.root)
         store2.upsert("2026-08-12", {"day_score": 8})
         store2.save()
-        backup = self.root / "tracking" / "metrics-2026.jsonl.bak"
-        self.assertTrue(backup.exists())
-        rows = [json.loads(x) for x in backup.read_text(encoding="utf-8").splitlines() if x.strip()]
+        backups = sorted((self.root / "tracking").glob("metrics-2026.jsonl.bak.*"))
+        self.assertTrue(backups, "снимок перед перезаписью не сделан")
+        rows = [json.loads(x) for x in backups[-1].read_text(encoding="utf-8").splitlines() if x.strip()]
         self.assertEqual([r["date"] for r in rows], ["2026-08-11"], "бэкап — версия ДО записи")
 
     def test_rows_sorted_by_date(self):

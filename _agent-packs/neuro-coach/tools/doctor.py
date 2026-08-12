@@ -65,16 +65,35 @@ def check_config(root: Path, rep: Report) -> dict:
         rep.fail(cfg["_error"] + ". Почини файл или удали его и запусти: bash scripts/install.sh")
         return cfg
     tz = cfg.get("tz")
-    if tz:
-        try:
-            from zoneinfo import ZoneInfo
-
-            ZoneInfo(tz)
-            rep.ok(f"таймзона {tz}, сутки переключаются в {cfg.get('day_rollover', '05:00')}")
-        except Exception:
-            rep.warn(f"таймзону {tz} система не знает — считаю по системному времени")
-    else:
+    if not tz:
         rep.warn("таймзона не задана — считаю по системному времени")
+        return cfg
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        zone = ZoneInfo(tz)
+    except Exception:
+        rep.warn(f"таймзону {tz} система не знает — считаю по системному времени")
+        return cfg
+
+    # Машина может стоять в UTC (сервер) или человек мог переехать — сверяем реальный сдвиг.
+    from datetime import datetime as _dt
+
+    system_offset = _dt.now().astimezone().utcoffset()
+    coach_offset = _dt.now(zone).utcoffset()
+    hours = 0
+    if system_offset is not None and coach_offset is not None:
+        hours = round((coach_offset - system_offset).total_seconds() / 3600)
+    rollover = cfg.get("day_rollover", "05:00")
+    if abs(hours) >= 2:
+        rep.warn(
+            f"твоя таймзона в настройках — {tz}, а часы этой машины идут на {abs(hours)} часов "
+            f"{'вперёд' if hours < 0 else 'назад'}. Если это не так, поправь config.json: "
+            f"из-за расхождения день может записаться не в ту дату"
+        )
+    else:
+        rep.ok(f"таймзона {tz}, сутки переключаются в {rollover}")
     return cfg
 
 

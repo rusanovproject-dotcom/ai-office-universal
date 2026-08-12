@@ -30,21 +30,39 @@ bash scripts/bootstrap.sh | sed 's/^/· /'
 if [ -f config.json ]; then
   say "· config.json уже есть — не трогаю"
 else
-  TZ_NAME=""
+  # Таймзону машины брать нельзя вслепую: офис часто живёт на сервере, а сервер стоит в UTC.
+  # Порядок: явное указание (COACH_TZ) → вопрос человеку, если есть терминал → догадка с пометкой.
+  TZ_GUESS=""
   if [ -L /etc/localtime ]; then
-    TZ_NAME="$(readlink /etc/localtime | sed 's#.*/zoneinfo/##')"
+    TZ_GUESS="$(readlink /etc/localtime | sed 's#.*/zoneinfo/##')"
   elif [ -f /etc/timezone ]; then
-    TZ_NAME="$(cat /etc/timezone)"
+    TZ_GUESS="$(cat /etc/timezone)"
   fi
-  [ -n "$TZ_NAME" ] || TZ_NAME="Europe/Moscow"
+  [ -n "$TZ_GUESS" ] || TZ_GUESS="Europe/Moscow"
+
+  TZ_NAME="${COACH_TZ:-}"
+  if [ -z "$TZ_NAME" ] && [ -t 0 ]; then
+    say ""
+    say "  Один вопрос. В какой ты часовой зоне? Это нужно, чтобы вечерний чек попадал в нужный день."
+    say "  Похоже на: $TZ_GUESS   (Enter — согласиться, или впиши свою, например Asia/Novosibirsk)"
+    printf '  > '
+    read -r TZ_ANSWER || TZ_ANSWER=""
+    TZ_NAME="${TZ_ANSWER:-$TZ_GUESS}"
+  fi
+  [ -n "$TZ_NAME" ] || TZ_NAME="$TZ_GUESS"
+
   cat > config.json <<JSON
 {
   "tz": "$TZ_NAME",
   "day_rollover": "05:00"
 }
 JSON
-  say "· config.json создан: таймзона $TZ_NAME, сутки переключаются в 05:00"
+  say "· таймзона: $TZ_NAME, сутки переключаются в 05:00"
   say "  (работаешь за полночь — чек в час ночи запишется во вчерашний день, так и задумано)"
+  if [ -z "${COACH_TZ:-}" ] && [ ! -t 0 ]; then
+    say "  ⚠️  зону взял с этой машины. Если офис на сервере, а живёшь ты в другом поясе —"
+    say "      скажи коучу свою зону, он поправит config.json одной строкой"
+  fi
 fi
 
 # ---------------------------------------------------------------- 4. Разрешения Claude Code
