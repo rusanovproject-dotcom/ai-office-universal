@@ -343,32 +343,53 @@ class Store:
 # --------------------------------------------------------------------------------------
 
 
-def _counts(row: dict):
-    """(+1 к стрику?, рвёт ли цепь?) — порядок проверок: сначала day_type, потом check_done."""
+def day_state(row: dict) -> str:
+    """Состояние дня по строке. Порядок проверок: сначала `day_type`, потом `check_done`.
+
+    · `closed` — чек сделан (или это осознанный отдых): +1 к цепи;
+    · `bridge` — заморозка: цепь не рвёт, но и не прибавляет;
+    · `empty`  — человек ЯВНО отметил день пустым (`check_done: none`): цепь рвётся;
+    · `open`   — строка есть, но чек не закрыт. Так выглядит день, куда утро записало сон.
+                 Это не «пустой день», а «день ещё идёт»: сегодня — норма, в прошлом — пропуск.
+    """
     day_type = row.get("day_type")
     if day_type == "freeze":
-        return False, False
+        return "bridge"
     if day_type == "rest":
-        return True, False
-    if row.get("check_done") in ("full", "min"):
-        return True, False
-    return False, True
+        return "closed"
+    check_done = row.get("check_done")
+    if check_done in ("full", "min"):
+        return "closed"
+    if check_done == "none":
+        return "empty"
+    return "open"
+
+
+def is_closed(row) -> bool:
+    """Закрыт ли день. «Строка есть» этого НЕ означает — иначе утренний сон «закрывает» вечер."""
+    if not row:
+        return False
+    return day_state(row) in ("closed", "bridge")
 
 
 def streak(rows: list, today: date) -> int:
     index = {row["date"]: row for row in rows}
     cursor = today
-    if index.get(cursor.isoformat()) is None:
-        cursor -= timedelta(days=1)  # grace: сегодня ещё не закрыт — это не разрыв
+    today_row = index.get(today.isoformat())
+    today_state = day_state(today_row) if today_row else "missing"
+    if today_state == "empty":
+        return 0  # человек сам отметил сегодня пустым — это его слово, не пропуск
+    if today_state in ("missing", "open"):
+        cursor -= timedelta(days=1)  # grace: день ещё не закрыт, это не разрыв
     count = 0
     while True:
         row = index.get(cursor.isoformat())
         if row is None:
             break
-        plus, breaks = _counts(row)
-        if breaks:
-            break
-        if plus:
+        state = day_state(row)
+        if state in ("empty", "open"):
+            break  # прошлый день без закрытого чека рвёт цепь так же, как пропуск
+        if state == "closed":
             count += 1
         cursor -= timedelta(days=1)
     return count
@@ -391,14 +412,14 @@ def blocker_repeat(rows: list, today: date) -> int:
     current = _norm_blocker((today_row or {}).get("blocker"))
     if not current:
         return 0
-    count = 0
-    cursor = today
+    count = 1  # сегодняшний день назван выше, он в счёте всегда — даже если это заморозка
+    cursor = today - timedelta(days=1)
     while True:
         row = index.get(cursor.isoformat())
         if row is None:
             break
-        if row.get("day_type") == "freeze":
-            cursor -= timedelta(days=1)
+        if row.get("day_type") == "freeze" and not _norm_blocker(row.get("blocker")):
+            cursor -= timedelta(days=1)  # пауза без затыка перешагивается, цепь не рвётся
             continue
         if _norm_blocker(row.get("blocker")) != current:
             break
@@ -421,10 +442,10 @@ def best_streak(rows: list) -> int:
         if row is None:
             current = 0
         else:
-            plus, breaks = _counts(row)
-            if breaks:
+            state = day_state(row)
+            if state in ("empty", "open"):
                 current = 0
-            elif plus:
+            elif state == "closed":
                 current += 1
         best = max(best, current)
         cursor += timedelta(days=1)

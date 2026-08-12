@@ -307,6 +307,47 @@ class StreakTest(unittest.TestCase):
         self.assertEqual(coachlib.best_streak(rows), 3)
 
 
+class OpenDayTest(unittest.TestCase):
+    """«Строка есть» ≠ «чек закрыт». Утренний такт пишет сон — день от этого не закрыт."""
+
+    MORNING = {"date": "2026-08-12", "sleep_h": 7, "bedtime": "01:00", "wake": "08:00", "rested": 6}
+
+    def _history(self):
+        return rows_from(
+            [("2026-08-08", "full"), ("2026-08-09", "full"), ("2026-08-10", "full"), ("2026-08-11", "full")]
+        )
+
+    def test_morning_row_does_not_break_streak(self):
+        rows = self._history() + [self.MORNING]
+        self.assertEqual(coachlib.streak(rows, date(2026, 8, 12)), 4, "утренняя запись сна обнулила стрик")
+
+    def test_evening_after_morning_adds_one(self):
+        row = dict(self.MORNING)
+        row.update({"day_score": 8, "check_done": "full", "day_type": "normal"})
+        rows = self._history() + [row]
+        self.assertEqual(coachlib.streak(rows, date(2026, 8, 12)), 5)
+
+    def test_unclosed_past_day_breaks_like_a_gap(self):
+        """Вчера была только запись сна, вечер не закрыт — цепь рвётся, как при пропуске."""
+        rows = self._history() + [{"date": "2026-08-12", "sleep_h": 7}, rows_from([("2026-08-13", "full")])[0]]
+        self.assertEqual(coachlib.streak(rows, date(2026, 8, 13)), 1)
+
+    def test_explicit_empty_day_today_still_breaks(self):
+        rows = self._history() + rows_from([("2026-08-12", "none")])
+        self.assertEqual(coachlib.streak(rows, date(2026, 8, 12)), 0)
+
+    def test_best_streak_ignores_open_days(self):
+        rows = self._history() + [self.MORNING]
+        self.assertEqual(coachlib.best_streak(rows), 4)
+
+    def test_is_closed_predicate(self):
+        self.assertFalse(coachlib.is_closed(self.MORNING))
+        self.assertTrue(coachlib.is_closed({"check_done": "min"}))
+        self.assertTrue(coachlib.is_closed({"day_type": "rest", "check_done": "min"}))
+        self.assertTrue(coachlib.is_closed({"day_type": "freeze", "check_done": "none"}))
+        self.assertFalse(coachlib.is_closed({"check_done": "none", "day_type": "normal"}))
+
+
 class WeekTest(unittest.TestCase):
     def test_week_dates_are_monday_to_sunday(self):
         days = coachlib.week_dates(date(2026, 8, 12))  # среда
@@ -387,6 +428,14 @@ class BlockerRepeatTest(unittest.TestCase):
             {"date": "2026-08-10", "blocker": "залипал в телефоне"},
             {"date": "2026-08-11", "day_type": "freeze"},
             {"date": "2026-08-12", "blocker": "залипал в телефоне"},
+        ]
+        self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 2)
+
+    def test_today_counts_even_if_frozen(self):
+        """Сегодня заморозка, но затык назван — сегодняшний день из счёта не выпадает."""
+        rows = [
+            {"date": "2026-08-11", "blocker": "залипал в телефоне"},
+            {"date": "2026-08-12", "day_type": "freeze", "blocker": "залипал в телефоне"},
         ]
         self.assertEqual(coachlib.blocker_repeat(rows, date(2026, 8, 12)), 2)
 

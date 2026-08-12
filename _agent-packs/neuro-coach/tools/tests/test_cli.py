@@ -358,6 +358,58 @@ class DoctorTest(unittest.TestCase):
         self.assertLessEqual(len(res2.stdout.strip().splitlines()), 1, "хук — одна строка")
 
 
+class MorningStreakTest(unittest.TestCase):
+    """Живой сценарий: четыре закрытых вечера, потом утренняя запись сна."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "tracking").mkdir()
+        lines = [
+            json.dumps({"v": 2, "date": d, "day_score": 7, "check_done": "full", "day_type": "normal"})
+            for d in ("2026-08-08", "2026-08-09", "2026-08-10", "2026-08-11")
+        ]
+        (self.root / "tracking" / "metrics-2026.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_streak_survives_morning_sleep_entry(self):
+        before = run("report.py", "--streak", root=self.root, now="2026-08-12T09:00:00").stdout.strip()
+        self.assertEqual(before, "4")
+        res = run("checkin.py", "--sleep-h", "7", "--bedtime", "01:00", "--wake", "08:00", "--rested", "6",
+                  root=self.root, now="2026-08-12T09:00:00")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("стрик 4", res.stdout, res.stdout)
+        after = run("report.py", "--streak", root=self.root, now="2026-08-12T09:05:00").stdout.strip()
+        self.assertEqual(after, "4", "утренняя запись сна не должна ронять стрик")
+
+    def test_doctor_says_evening_still_open(self):
+        run("checkin.py", "--sleep-h", "7", root=self.root, now="2026-08-12T09:00:00")
+        out = run("doctor.py", root=self.root, now="2026-08-12T09:05:00").stdout
+        self.assertNotIn("сегодня (2026-08-12) закрыт", out, "день не закрыт, доктор не должен так говорить")
+        self.assertIn("стрик 4", out)
+
+    def test_hook_reminds_about_tonight(self):
+        run("checkin.py", "--sleep-h", "7", root=self.root, now="2026-08-12T09:00:00")
+        evening = run("doctor.py", "--hook", root=self.root, now="2026-08-12T21:00:00").stdout
+        self.assertIn("не закрыт", evening, "вечером хук обязан напомнить про незакрытый день")
+        morning = run("doctor.py", "--hook", root=self.root, now="2026-08-12T09:30:00").stdout
+        self.assertEqual(morning.strip(), "", "утром про сегодняшний вечер молчим")
+
+    def test_hook_silent_after_evening_closed(self):
+        run("checkin.py", "--day-score", "8", "--check-done", "full",
+            root=self.root, now="2026-08-12T22:00:00")
+        out = run("doctor.py", "--hook", root=self.root, now="2026-08-12T23:00:00").stdout
+        self.assertEqual(out.strip(), "")
+
+    def test_backfill_shows_which_day_was_written(self):
+        res = run("checkin.py", "--date", "2026-08-07", "--day-score", "6", "--check-done", "min",
+                  root=self.root, now="2026-08-12T09:00:00")
+        self.assertIn("2026-08-07", res.stdout)
+        self.assertIn("стрик", res.stdout.lower())
+
+
 class PrivacyTest(unittest.TestCase):
     """Защита записей проверяется фактом игнорирования в git, а не подстрокой в .gitignore."""
 

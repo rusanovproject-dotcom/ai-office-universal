@@ -220,24 +220,31 @@ def check_rhythm(store: coachlib.Store, today, rep: Report):
     if not store.rows:
         rep.ok("истории пока нет — начнём с первого вечернего чека")
         return
-    if store.get(today):
+    if coachlib.is_closed(store.get(today)):
         rep.ok(f"сегодня ({today.isoformat()}) закрыт")
-    elif store.get(yesterday):
-        rep.ok(f"вчера ({yesterday.isoformat()}) закрыт, сегодня ещё впереди")
+    elif coachlib.is_closed(store.get(yesterday)):
+        # Строка за сегодня может уже быть (утро записало сон) — но день от этого не закрыт.
+        rep.ok(f"вчера ({yesterday.isoformat()}) закрыт, сегодняшний вечер ещё впереди")
     else:
         rep.warn(f"вечер за {yesterday.isoformat()} не закрыт — скажи «вечерний чек», доберём")
     rep.ok(f"стрик {streak}, лучший {best}")
 
 
-def hook_line(store: coachlib.Store, today) -> str:
-    """Одна строка на входе в сессию. День закрыт или истории ещё нет — молчим."""
-    if not store.rows or store.get(today):
-        return ""
-    yesterday = today - timedelta(days=1)
-    if store.get(yesterday):
+def hook_line(store: coachlib.Store, today, hour: int) -> str:
+    """Одна строка на входе в сессию. Молчим, пока говорить не о чем.
+
+    Говорим ровно в двух случаях: вчерашний вечер остался незакрытым, либо уже вечер, а
+    сегодняшний день не закрыт. Запись сна за сегодня закрытием НЕ считается.
+    """
+    if not store.rows or coachlib.is_closed(store.get(today)):
         return ""
     streak = coachlib.streak(store.rows, today)
-    return f"[коуч] вечер за {yesterday.isoformat()} не закрыт · стрик {streak}"
+    yesterday = today - timedelta(days=1)
+    if not coachlib.is_closed(store.get(yesterday)):
+        return f"[коуч] вечер за {yesterday.isoformat()} не закрыт · стрик {streak}"
+    if hour >= 19:
+        return f"[коуч] сегодняшний вечер ещё не закрыт · стрик {streak}"
+    return ""
 
 
 def main(argv=None) -> int:
@@ -248,11 +255,12 @@ def main(argv=None) -> int:
 
     root = coach_root()
     cfg = coachlib.load_config(root) if (root / "config.json").exists() else {"tz": None, "day_rollover": "05:00"}
-    today = coachlib.logical_date(coachlib.now(cfg), coachlib.rollover_hour(cfg))
+    moment = coachlib.now(cfg)
+    today = coachlib.logical_date(moment, coachlib.rollover_hour(cfg))
     store = coachlib.Store(root)
 
     if args.hook:
-        line = hook_line(store, today)
+        line = hook_line(store, today, moment.hour)
         if line:
             print(line)
         return 0
