@@ -28,7 +28,16 @@ requires: []
 
 ## Files to copy
 
-Источник — `_agent-packs/neuro-coach/`, цель — `office/agents/neuro-coach/`. Копируется рекурсивно **всё содержимое КРОМЕ `install.md`** (этот манифест в агентскую папку не переносится). Включая `.gitignore` коуча (он нужен — вложенно игнорит личные данные относительно своей папки) и `INSTALL-standalone.md` (родная инструкция коуча на случай отдельной установки).
+Источник — `_agent-packs/neuro-coach/`, цель — `office/agents/neuro-coach/`. Копируется рекурсивно **всё содержимое КРОМЕ `install.md`** (этот манифест в агентскую папку не переносится). Включая `.gitignore` коуча, `.claude/settings.json` (разрешения и хук) и `INSTALL-standalone.md`.
+
+⚠️ **Копировать командой, которая берёт скрытые файлы.** `cp -r ./* dest/` их пропускает молча, и человек получает коуча без разрешений и без защиты дневника:
+
+```bash
+rsync -a --exclude 'install.md' --exclude '__pycache__' _agent-packs/neuro-coach/ office/agents/neuro-coach/
+# без rsync: cp -a _agent-packs/neuro-coach/. office/agents/neuro-coach/ && rm -f office/agents/neuro-coach/install.md
+```
+
+Переустановка поверх живого коуча — те же пути плюс `--exclude` для каждого файла из `preserve_if_exists` ниже. Проверка сразу после копирования: `test -f office/agents/neuro-coach/.gitignore && test -d office/agents/neuro-coach/.claude`.
 
 ```yaml
 files:
