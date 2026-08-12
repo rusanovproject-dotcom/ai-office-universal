@@ -45,7 +45,13 @@ files:
       - goals.md
       - state.md
       - config.json            # таймзона инстанса
-      - tracking/metrics-2026.jsonl
+      - .gitignore             # защита записей; переустановка её не откатывает
+      - .claude/settings.json  # разрешения; человек мог их править
+      - open-loops.md          # тревоги и обещания
+      - decisions.md           # отпущенные цели и почему
+      - commitments.md         # привычки и стрик-кеш
+      - patterns/*.md          # подтверждённые паттерны (кроме *.template.md)
+      - tracking/metrics-*.jsonl
       - tracking/daily/
       - weekly/
       - monthly/

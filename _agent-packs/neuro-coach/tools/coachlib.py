@@ -78,14 +78,24 @@ class ValidationError(ValueError):
 
 
 def load_config(root: Path) -> dict:
-    """Читает config.json коуча. Нет файла — дефолты (таймзона системы, откат 05:00)."""
+    """Читает config.json коуча. Нет файла или файл битый — дефолты плюс пометка об ошибке.
+
+    Никогда не бросает: конфиг не должен ронять ни запись дня, ни доктора, который обязан
+    объяснить человеку, что с конфигом не так.
+    """
     cfg = {"tz": None, "day_rollover": "05:00"}
     path = Path(root) / "config.json"
-    if path.exists():
-        try:
-            cfg.update(json.loads(path.read_text(encoding="utf-8")))
-        except json.JSONDecodeError as exc:
-            raise ValidationError(f"config.json битый: {exc}") from exc
+    if not path.exists():
+        return cfg
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        cfg["_error"] = f"config.json не читается ({exc}) — беру настройки по умолчанию"
+        return cfg
+    if not isinstance(data, dict):
+        cfg["_error"] = "config.json не похож на настройки (ожидался объект) — беру по умолчанию"
+        return cfg
+    cfg.update(data)
     return cfg
 
 

@@ -288,7 +288,7 @@ class DoctorTest(unittest.TestCase):
             encoding="utf-8",
         )
         (self.root / ".gitignore").write_text(
-            "tracking/metrics-20*.jsonl\ntracking/daily/*/\nstate.md\n", encoding="utf-8"
+            "tracking/metrics-*.jsonl\ntracking/daily/**\nopen-loops.md\nstate.md\n", encoding="utf-8"
         )
         (self.root / "config.json").write_text('{"tz": "Europe/Moscow", "day_rollover": "05:00"}', encoding="utf-8")
         (self.root / "tracking" / "metrics-2026.jsonl").write_text(
@@ -356,6 +356,109 @@ class DoctorTest(unittest.TestCase):
         self.assertEqual(res2.returncode, 0)
         self.assertIn("не закрыт", res2.stdout)
         self.assertLessEqual(len(res2.stdout.strip().splitlines()), 1, "хук — одна строка")
+
+
+class PrivacyTest(unittest.TestCase):
+    """Защита записей проверяется фактом игнорирования в git, а не подстрокой в .gitignore."""
+
+    PERSONAL = [
+        "tracking/metrics-2026.jsonl",
+        "tracking/daily/2026-08/12.md",
+        "tracking/daily/2026-08-12.md",  # плоский файл — модель пишет и так
+        "core/profile.md",
+        "goals.md",
+        "state.md",
+        "config.json",
+        "open-loops.md",
+        "decisions.md",
+        "commitments.md",
+        "patterns/procrastination.md",
+        "weekly/2026-W33.md",
+        "monthly/2026-08.md",
+    ]
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        pack = TOOLS.parent
+        for name in (".gitignore",):
+            (self.root / name).write_text((pack / name).read_text(encoding="utf-8"), encoding="utf-8")
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude" / "settings.json").write_text(
+            (pack / ".claude" / "settings.json").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        (self.root / "config.json").write_text('{"tz": "Europe/Moscow", "day_rollover": "05:00"}', encoding="utf-8")
+        for rel in self.PERSONAL:
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("личное\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, capture_output=True)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def not_ignored(self):
+        out = []
+        for rel in self.PERSONAL:
+            res = subprocess.run(["git", "check-ignore", "-q", rel], cwd=self.root, capture_output=True)
+            if res.returncode != 0:
+                out.append(rel)
+        return out
+
+    def test_every_personal_path_is_ignored(self):
+        self.assertEqual(self.not_ignored(), [], "эти личные файлы уедут в публичный репозиторий")
+
+    def test_git_add_all_picks_nothing_personal(self):
+        subprocess.run(["git", "add", "-A"], cwd=self.root, check=True, capture_output=True)
+        staged = subprocess.run(
+            ["git", "diff", "--cached", "--name-only"], cwd=self.root, capture_output=True, text=True
+        ).stdout.split()
+        leaked = [p for p in staged if p in self.PERSONAL]
+        self.assertEqual(leaked, [], "автокоммит офиса утащил личное в индекс")
+
+    def test_doctor_checks_real_ignore_not_substrings(self):
+        """.gitignore с нужными подстроками, но не закрывающий дневник, должен ловиться."""
+        (self.root / ".gitignore").write_text(
+            "# metrics-20 и tracking/daily упомянуты, но правил нет\n", encoding="utf-8"
+        )
+        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        self.assertEqual(res.returncode, 1, res.stdout)
+        self.assertIn("git", res.stdout.lower())
+
+
+class BootstrapTest(unittest.TestCase):
+    """Накопительные файлы (петли, решения, паттерны) обязаны разворачиваться из шаблонов."""
+
+    WORKING = ["open-loops.md", "decisions.md", "commitments.md", "patterns/procrastination.md"]
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        pack = TOOLS.parent
+        subprocess.run(
+            ["rsync", "-a", "--exclude", "__pycache__", f"{pack}/", f"{self.root}/"],
+            check=True, capture_output=True,
+        )
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_templates_exist_for_accumulating_files(self):
+        for rel in self.WORKING:
+            template = self.root / rel.replace(".md", ".template.md")
+            self.assertTrue(template.exists(), f"нет шаблона {template.name} — файл будет ездить в git заполненным")
+
+    def test_bootstrap_creates_working_copies(self):
+        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
+        for rel in self.WORKING:
+            self.assertTrue((self.root / rel).exists(), f"bootstrap не создал {rel}")
+
+    def test_bootstrap_does_not_touch_existing(self):
+        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
+        marked = self.root / "open-loops.md"
+        marked.write_text("моя живая петля\n", encoding="utf-8")
+        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
+        self.assertEqual(marked.read_text(encoding="utf-8"), "моя живая петля\n")
 
 
 if __name__ == "__main__":

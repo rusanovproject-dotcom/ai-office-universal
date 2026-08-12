@@ -60,11 +60,10 @@ def check_config(root: Path, rep: Report) -> dict:
     if not path.exists():
         rep.warn("config.json нет — беру время системы и откат суток в 05:00. Установщик его создаёт.")
         return {"tz": None, "day_rollover": "05:00"}
-    try:
-        cfg = coachlib.load_config(root)
-    except coachlib.ValidationError as exc:
-        rep.fail(str(exc))
-        return {"tz": None, "day_rollover": "05:00"}
+    cfg = coachlib.load_config(root)
+    if cfg.get("_error"):
+        rep.fail(cfg["_error"] + ". Почини файл или удали его и запусти: bash scripts/install.sh")
+        return cfg
     tz = cfg.get("tz")
     if tz:
         try:
@@ -138,20 +137,80 @@ def check_permissions(root: Path, rep: Report):
 
 
 def check_privacy(root: Path, rep: Report):
+    """Проверяем ФАКТ закрытия каждого личного пути, а не наличие подстрок в .gitignore.
+
+    Подстрока «tracking/daily» может стоять в комментарии, а дневник при этом уезжать в git.
+    Спрашиваем у самого git: закрыт путь или нет.
+    """
     path = root / ".gitignore"
     if not path.exists():
         rep.fail("нет .gitignore коуча — твои записи могут уехать в git. Верни его: bash scripts/install.sh")
         return
-    text = path.read_text(encoding="utf-8")
+
+    import subprocess
+
+    year = coachlib.now().year
+    personal = [
+        f"tracking/metrics-{year}.jsonl",
+        "tracking/daily/2026-08/12.md",
+        "tracking/daily/2026-08-12.md",
+        "core/profile.md",
+        "core/people.md",
+        "goals.md",
+        "state.md",
+        "config.json",
+        "open-loops.md",
+        "decisions.md",
+        "commitments.md",
+        "patterns/procrastination.md",
+        "weekly/2026-W33.md",
+        "monthly/2026-08.md",
+    ]
+    try:
+        inside = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=root, capture_output=True, text=True, timeout=10,
+        )
+        if inside.returncode != 0:
+            # Папка пока вне git, но её могут закоммитить позже — проверяем хотя бы текст правил.
+            check_privacy_by_text(path, rep, extra="папка пока вне git")
+            return
+        leaking = []
+        for rel in personal:
+            res = subprocess.run(["git", "check-ignore", "-q", rel], cwd=root, capture_output=True, timeout=10)
+            if res.returncode != 0:
+                leaking.append(rel)
+        if leaking:
+            rep.fail(
+                "git НЕ закрывает твои записи: " + ", ".join(leaking[:4])
+                + (" и ещё " + str(len(leaking) - 4) if len(leaking) > 4 else "")
+                + " — верни защиту: bash scripts/install.sh"
+            )
+        else:
+            rep.ok("проверил у git: твои записи закрыты, наружу не уедут")
+    except (OSError, subprocess.SubprocessError):
+        check_privacy_by_text(path, rep, extra="git недоступен")
+
+
+def check_privacy_by_text(path: Path, rep: Report, extra: str):
+    """Запасная проверка, когда спросить git нельзя: смотрим сами правила, а не комментарии."""
+    rules = [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    text = "\n".join(rules)
     missing = []
-    if "metrics-20" not in text:
-        missing.append("метрики")
     if "tracking/daily" not in text:
         missing.append("дневник")
+    if "metrics-" not in text:
+        missing.append("метрики")
+    if "open-loops.md" not in text:
+        missing.append("петли и тревоги")
     if missing:
-        rep.fail(".gitignore не закрывает: " + ", ".join(missing) + " — записи могут уехать в git")
+        rep.fail(f".gitignore не закрывает: {', '.join(missing)} — записи могут уехать в git ({extra})")
     else:
-        rep.ok(".gitignore на месте — записи остаются на твоём диске")
+        rep.warn(f"проверил только текст .gitignore, он выглядит целым ({extra})")
 
 
 def check_rhythm(store: coachlib.Store, today, rep: Report):

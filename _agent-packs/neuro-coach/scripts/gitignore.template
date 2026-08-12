@@ -1,0 +1,61 @@
+# Личные данные инстанса — НЕ коммитить в публичный репозиторий.
+# В git живут только шаблоны (*.template.*, TEMPLATE.md) — это и есть пак.
+#
+# Правило простое: всё, во что пишет коуч по ходу жизни человека, закрыто целиком по каталогу,
+# а обратно белым списком открыты только шаблоны. Так новый файл, названный не по конвенции
+# (плоский дневник, отчёт без года), не проваливается в git по недосмотру.
+
+# Дневник по дням — целиком, кроме шаблона
+tracking/daily/**
+!tracking/daily/TEMPLATE.md
+!tracking/daily/.gitkeep
+
+# Метрики инстанса — рабочий файл создаётся из metrics.template.jsonl при установке
+tracking/metrics-*.jsonl
+tracking/metrics-*.jsonl.bak*
+tracking/metrics-*.jsonl.broken
+tracking/metrics-*.jsonl.tmp
+tracking/.watermark.json
+tracking/.lock
+
+# Свёрнутое сырьё и архив
+_archive/*
+!_archive/.gitkeep
+
+# Недельные и месячные отчёты — целиком, кроме шаблонов
+weekly/**
+!weekly/TEMPLATE.md
+monthly/**
+!monthly/TEMPLATE.md
+
+# Рабочие файлы инстанса — создаются из *.template при установке (scripts/bootstrap.sh),
+# заполняются личными данными человека. В репо живёт только *.template.
+core/profile.md
+core/drives.md
+core/history.md
+core/people.md
+core/what-works.md
+goals.md
+state.md
+
+# Накопительный слой — самое личное: тревоги, обещания, отпущенные цели, подтверждённые паттерны
+open-loops.md
+decisions.md
+commitments.md
+patterns/*.md
+!patterns/*.template.md
+
+# Конфиг инстанса (таймзона человека) — создаётся установщиком
+config.json
+.gitignore.bak.*
+
+# Внутренние процессные доки (планы/ревью с owner-контекстом) — НЕ часть публичного пака
+docs/plans/
+docs/review/
+docs/REVIEW-PLAN.md
+
+# Системное
+.DS_Store
+*.log
+__pycache__/
+*.pyc

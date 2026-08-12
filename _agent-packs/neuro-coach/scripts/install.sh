@@ -85,57 +85,29 @@ JSON
 fi
 
 # ---------------------------------------------------------------- 5. Защита записей
-if [ -f .gitignore ] && grep -q "metrics-20" .gitignore && grep -q "tracking/daily" .gitignore; then
-  say "· .gitignore на месте — твои записи не уедут в git"
+# Эталон правил лежит рядом (scripts/gitignore.template) — его не сносит обновление офиса,
+# в отличие от самого .gitignore. Существующий файл НЕ затираем: дописываем недостающее,
+# чужие правила человека остаются на месте.
+if [ ! -f scripts/gitignore.template ]; then
+  say "! не нашёл scripts/gitignore.template — защиту записей проверь сам: python3 tools/doctor.py"
+elif [ ! -f .gitignore ]; then
+  cp scripts/gitignore.template .gitignore
+  say "· .gitignore создан — твои записи остаются на твоём диске"
 else
-  if [ -f .gitignore ]; then
-    cp .gitignore ".gitignore.bak.$(date +%Y%m%d%H%M%S)"
-    say "· .gitignore был неполный — старый сохранён рядом с пометкой .bak"
+  added=0
+  while IFS= read -r rule; do
+    case "$rule" in ""|\#*) continue ;; esac
+    if ! grep -qxF "$rule" .gitignore; then
+      [ "$added" -eq 0 ] && printf '\n# --- восстановлено установщиком коуча ---\n' >> .gitignore
+      printf '%s\n' "$rule" >> .gitignore
+      added=$((added + 1))
+    fi
+  done < scripts/gitignore.template
+  if [ "$added" -gt 0 ]; then
+    say "· дописал в .gitignore недостающих правил: $added (твои строки не тронул)"
+  else
+    say "· .gitignore на месте — твои записи не уедут в git"
   fi
-  cat > .gitignore <<'IGNORE'
-# Личные данные инстанса — НЕ коммитить в публичный репозиторий.
-# В git живут только шаблоны (*.template.*, TEMPLATE.md) — это и есть пак.
-
-# Реальные дневниковые записи по дням
-tracking/daily/20*/
-tracking/daily/*/
-
-# Метрики инстанса — рабочий файл создаётся из metrics.template.jsonl при онбординге.
-tracking/metrics-20*.jsonl
-tracking/metrics-20*.jsonl.bak
-tracking/metrics-20*.jsonl.broken
-tracking/metrics-20*.jsonl.tmp
-
-# Свёрнутое сырьё и архив
-_archive/*
-!_archive/.gitkeep
-
-# Реальные недельные/месячные отчёты (TEMPLATE остаётся)
-weekly/20*.md
-monthly/20*.md
-
-# Рабочие файлы инстанса — создаются из *.template при онбординге
-core/profile.md
-core/drives.md
-core/history.md
-core/people.md
-core/what-works.md
-goals.md
-state.md
-config.json
-
-# Внутренние процессные доки
-docs/plans/
-docs/review/
-docs/REVIEW-PLAN.md
-
-# Системное
-.DS_Store
-*.log
-__pycache__/
-*.pyc
-IGNORE
-  say "· .gitignore восстановлен — твои записи остаются на твоём диске"
 fi
 
 # ---------------------------------------------------------------- 6. Самопроверка
