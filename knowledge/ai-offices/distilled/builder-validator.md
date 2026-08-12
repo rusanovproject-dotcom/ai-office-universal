@@ -244,7 +244,7 @@ Architect-of-Order должен запустить `/office-cleaner scan` на �
 
 ## 13. Workflow в Workspace (пример)
 
-Из Workspace CLAUDE.md (`/Users/macbookpro132017/workspace/.claude/CLAUDE.md`):
+Из Workspace CLAUDE.md (`~/workspace/.claude/CLAUDE.md`):
 
 > *«Любой значимый артефакт проходит 2 фазы в РАЗНЫХ контекстах:*
 > 1. **Writer** — ты (или субагент) пишешь первую версию
@@ -284,7 +284,7 @@ Architect-of-Order должен запустить `/office-cleaner scan` на �
 - `research/2026-05-04-office-architecture/04-governance-cleanup-agents.md:271-296` — Compound document-review
 - `research/2026-05-04-office-architecture/08-reviewer-report.md` — кейс Demiurg 92→74
 - `research/2026-05-04-office-architecture/03-internal-knowledge.md:457` — score gates
-- `/Users/macbookpro132017/workspace/.claude/CLAUDE.md` — Writer/Reviewer протокол
+- `~/workspace/.claude/CLAUDE.md` — Writer/Reviewer протокол
 
 ## Связанные дистилляты
 
