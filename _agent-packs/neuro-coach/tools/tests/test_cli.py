@@ -187,6 +187,22 @@ class ReportTest(unittest.TestCase):
         self.assertAlmostEqual(payload["week"]["average"], 7.0, places=2)
         self.assertEqual(payload["week"]["coverage"], 2)
 
+    def test_report_uses_owner_layout(self):
+        """Макет владельца: дата, оценка, фокус недели, четыре подписанных блока."""
+        self.seed([("2026-08-11", 8, "full")])
+        texts = json.dumps(
+            {"focus_week": "дожать лендинг", "good": "сел за созвоны", "gap": "не дописал текст",
+             "blocker": "залипал в телефоне", "tomorrow": "звоню в 10:00"}, ensure_ascii=False)
+        out = run("report.py", "--date", "2026-08-11", "--texts", "-",
+                  root=self.root, now="2026-08-11T22:00:00", stdin=texts).stdout
+        for marker in ("Оценка дня:", "Недельный фокус:", "Что сделано", "Чего не хватило",
+                       "ЗАТЫК", "Что одно завтра"):
+            self.assertIn(marker, out, f"нет блока «{marker}»")
+        self.assertLess(out.index("Оценка дня:"), out.index("Недельный фокус:"))
+        self.assertLess(out.index("Что сделано"), out.index("Чего не хватило"))
+        self.assertLess(out.index("Чего не хватило"), out.index("ЗАТЫК"))
+        self.assertLess(out.index("ЗАТЫК"), out.index("Что одно завтра"))
+
     def test_texts_are_quoted_verbatim(self):
         self.seed([("2026-08-11", 8, "full")])
         texts = json.dumps(
@@ -210,8 +226,9 @@ class ReportTest(unittest.TestCase):
         texts = json.dumps({"good": "норм", "gap": "мало сна"}, ensure_ascii=False)
         res = run("report.py", "--date", "2026-08-11", "--texts", "-",
                   root=self.root, now="2026-08-11T22:00:00", stdin=texts)
-        blocker_line = [ln for ln in res.stdout.splitlines() if ln.startswith("затык")][0]
-        self.assertIn("не назван", blocker_line, "пропуск виден как дыра")
+        blocker_line = [ln for ln in res.stdout.splitlines() if "затык" in ln.lower()][0]
+        self.assertIn("ЗАТЫК", res.stdout, "затык — отдельный блок отчёта")
+        self.assertIn("не назван", res.stdout, "пропуск виден как дыра")
         self.assertNotIn("—", res.stdout, "длинных тире в речи коуча нет")
         payload = json.loads(
             run("report.py", "--date", "2026-08-11", "--texts", "-", "--json",

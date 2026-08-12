@@ -84,8 +84,7 @@ def charge_text(row: dict | None):
 
 def render(day: date, row, mode, streak, best, week, texts, blocker_repeat: int = 0) -> str:
     head = f"🗓 {human_date(day)}"
-    if texts.get("focus_week"):
-        head += f" · ★ фокус недели: {texts['focus_week']}"
+    short_head = head + (f" · ★ {texts['focus_week']}" if texts.get("focus_week") else "")
 
     streak_line = f"стрик {streak} {plural(streak, 'день', 'дня', 'дней')}"
     if mode == "freeze":
@@ -94,11 +93,11 @@ def render(day: date, row, mode, streak, best, week, texts, blocker_repeat: int 
         streak_line += f" · лучший {best}"
 
     if mode == "freeze":
-        return "\n".join([f"{head} · заморозка, день не пишем", streak_line])
+        return "\n".join([f"{short_head} · заморозка, день не пишем", streak_line])
 
     day_bits = []
     if row and row.get("day_score") is not None:
-        day_bits.append(f"день {row['day_score']}/10")
+        day_bits.append(f"{row['day_score']}/10")
     charge = charge_text(row)
     if charge:
         day_bits.append(f"заряд {charge}")
@@ -107,7 +106,7 @@ def render(day: date, row, mode, streak, best, week, texts, blocker_repeat: int 
     day_line = " · ".join(day_bits)
 
     if mode == "short":
-        lines = [head + (f" · {day_line}" if day_line else ""), streak_line]
+        lines = [short_head + (f" · {day_line}" if day_line else ""), streak_line]
         return "\n".join(lines)
 
     week_line = f"неделя пн→вс │{week['line']}│"
@@ -119,29 +118,32 @@ def render(day: date, row, mode, streak, best, week, texts, blocker_repeat: int 
     elif week["coverage"] == 1:
         week_line += " первый день недели"
 
-    lines = [head]
+    lines = [head, ""]
     if day_line:
-        lines.append(day_line)
-    lines.append(week_line)
-    lines.append(streak_line)
+        lines.append(f"Оценка дня: {day_line}")
+    if texts.get("focus_week"):
+        lines.append(f"🎯 Недельный фокус: {texts['focus_week']}")
+    lines.append(f"📊 {week_line}")
+    lines.append(f"🔥 {streak_line}")
 
-    body = []
-    for key, label in TEXT_LABELS:
-        value = texts.get(key)
-        if key == "blocker" and not value:
-            value = (row or {}).get("blocker")
-        if key == "blocker":
-            line = f"затык: {value or 'пока не назван'}"
-            if value and blocker_repeat >= 3:
-                line += f" ({blocker_repeat}-й день подряд)"
-            body.append(line)
-        elif value:
-            body.append(f"{label}: {value}")
-    if texts.get("facts"):
-        body.insert(0, f"сделал: {texts['facts']}")
-    if body:
+    done = [texts[key] for key in ("facts", "good") if texts.get(key)]
+    blocker = texts.get("blocker") or (row or {}).get("blocker")
+    blocker_line = blocker or "пока не назван"
+    if blocker and blocker_repeat >= 3:
+        blocker_line += f" ({blocker_repeat}-й день подряд)"
+
+    blocks = [
+        ("✅ Что сделано, за что благодарен себе:", "\n".join(done)),
+        ("❗ Чего не хватило до 10ки:", texts.get("gap", "")),
+        ("🔒 ГЛАВНЫЙ ЗАТЫК ДНЯ:", blocker_line),
+        ("➡️ Что одно завтра сделаю лучше:", texts.get("tomorrow", "")),
+    ]
+    for title, value in blocks:
+        if not value and title.startswith(("✅", "❗", "➡️")):
+            continue  # пустое не показываем: пустая подпись выглядит как недоделка
         lines.append("")
-        lines.extend(body)
+        lines.append(title)
+        lines.append(value)
     return "\n".join(lines)
 
 
