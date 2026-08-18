@@ -519,3 +519,132 @@ class GitignoreHeuristicTest(unittest.TestCase):
     def test_real_rule_is_accepted(self):
         res = self.near_miss("me\nme/\n")
         self.assertIn("выглядит целым", res.stdout)
+
+
+class BackupCopiesTest(unittest.TestCase):
+    """Копия перед миграцией — первое, что делает осторожный человек. И она была открыта."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_bytes(
+            (PACK / "scripts" / "gitignore.template").read_bytes())
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_hand_made_copies_of_personal_are_closed(self):
+        for rel in ("me.backup/personal/core/people.md",
+                    "me-old/tracking/metrics-2026.jsonl",
+                    "me-old/personal/diary/2026-07-01.md",
+                    "goals.md.bak",
+                    "tracking/daily-backup/2026-08/12.md"):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("личное", encoding="utf-8")
+        res = subprocess.run(["git", "status", "--porcelain", "-uall"],
+                             cwd=self.root, capture_output=True, text=True)
+        open_files = [line[3:] for line in res.stdout.splitlines()
+                      if not line[3:].startswith(".gitignore")]
+        self.assertEqual(open_files, [], f"копии личного открыты для git: {open_files}")
+
+
+class LegacyVisibilityTest(unittest.TestCase):
+    """Про старую раскладку человек должен узнать сам, а не заметив стрик 1."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "tracking").mkdir()
+        (self.root / "tracking" / "metrics-2026.jsonl").write_text(
+            json.dumps({"v": 2, "date": "2026-08-11", "day_score": 8,
+                        "check_done": "full", "day_type": "normal"}) + "\n", encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_session_hook_speaks_up_on_legacy(self):
+        """Хук приветствия — единственный ежедневный канал; на пустом me/ он молчал."""
+        res = run("doctor.py", "--hook", root=self.root, now="2026-08-12T10:00:00")
+        self.assertNotEqual(res.stdout.strip(), "",
+                            "хук промолчал ровно в том состоянии, ради которого он нужен")
+        self.assertIn("migrate_legacy", res.stdout)
+
+    def test_restore_points_at_legacy_snapshots(self):
+        """«Верни как было» показывал ноль снимков рядом с живой историей."""
+        snap = self.root / "tracking" / "metrics-2026.jsonl.bak.2026-08-11T2200"
+        snap.write_text((self.root / "tracking" / "metrics-2026.jsonl").read_text(encoding="utf-8"),
+                        encoding="utf-8")
+        res = run("restore.py", root=self.root, now="2026-08-12T10:00:00")
+        self.assertIn("старой раскладке", res.stdout,
+                      "молчаливое «снимков нет» толкает откатиться на пустоту")
+
+
+class RootsAreNamedTest(unittest.TestCase):
+    """Скрипты обязаны называть, с какими корнями работали: подмену иначе не увидеть."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "me" / "tracking").mkdir(parents=True)
+        (self.root / "me" / "config.json").write_text(
+            json.dumps({"tz": "Europe/Moscow", "day_rollover": "05:00"}), encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_doctor_prints_both_roots(self):
+        res = run("doctor.py", root=self.root, me=self.root / "me", now="2026-08-12T10:00:00")
+        self.assertIn(str(self.root / "me"), res.stdout, "не назвал, где искал личное")
+
+    def test_doctor_says_when_time_is_forced(self):
+        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        self.assertIn("COACH_NOW", res.stdout,
+                      "подменённое время склеивает дни — про это надо говорить вслух")
+
+
+class ProsePathHygieneTest(unittest.TestCase):
+    """Инструкции модели чаще написаны прозой, чем в бэктиках — страж обязан видеть и их.
+
+    Первый страж смотрел только на бэктики и пропустил восемнадцать строк в procedures.md,
+    шаблонах и манифесте установки. Модель читает прозу так же буквально.
+    """
+
+    import re as _re
+    BARE = _re.compile(
+        r"(?<![\w/`.-])(goals\.md|state\.md|open-loops\.md|decisions\.md|commitments\.md|"
+        r"overrides\.md|config\.json|"
+        r"(?:core|patterns|weekly|monthly|_archive)/(?:[A-Za-z0-9_*-]*\.(?:md|json|jsonl)|\*|YYYY|(?=\s|$))|"
+        r"tracking/(?:daily/|metrics-|body-log))")
+
+    ALLOWED = {
+        # Правила и шаблоны фундамента — они и должны лежать в корне пака.
+        "tracking/metrics-schema.md", "tracking/procedures.md",
+        "weekly/TEMPLATE.md", "monthly/TEMPLATE.md", "tracking/daily/TEMPLATE.md",
+        "tracking/metrics.template.jsonl",
+    }
+
+    def test_no_bare_personal_paths_in_prose(self):
+        offenders = []
+        for path in sorted(PACK.rglob("*.md")):
+            if any(part in ("_archive", "__pycache__", "tests") for part in path.parts):
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                stripped = line.strip()
+                if stripped.startswith(">") and "старая раскладка" in stripped:
+                    continue
+                for match in self.BARE.finditer(line):
+                    token = match.group(1)
+                    tail = line[match.start():match.start() + 40]
+                    if any(allowed in tail for allowed in self.ALLOWED):
+                        continue
+                    if ".template." in tail or "TEMPLATE" in tail:
+                        continue
+                    # Строка, где путь уже развёрнут от me/, читается однозначно:
+                    # `me/personal/     core/ (profile · drives)` — это его раскрытие.
+                    if "me/" in line[:match.start()]:
+                        continue
+                    offenders.append(f"{path.relative_to(PACK)}:{number}  {tail.strip()[:60]}")
+        self.assertEqual(offenders, [],
+                         "личные пути прозой без префикса me/:\n" + "\n".join(offenders))

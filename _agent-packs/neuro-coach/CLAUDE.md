@@ -88,7 +88,7 @@ scripts/     install · bootstrap · update
 ```
 me/business/     goals · commitments · decisions · open-loops · projects-notes/   дело
 me/personal/     core/ (profile · drives · history · people · what-works) ·
-                 patterns/ (hypothesis→confirmed→core) · diary/                   жизнь
+                 me/personal/patterns/ (hypothesis→confirmed→core) · diary/                   жизнь
 me/tracking/     daily/YYYY-MM/DD.md · metrics-YYYY.jsonl   (jsonl = единственный источник чисел)
 me/inbox/        вкинутое, ещё не разложенное (+ transcripts/)
 me/data/         единая база задач и дней

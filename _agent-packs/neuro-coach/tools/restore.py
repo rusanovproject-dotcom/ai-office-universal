@@ -59,6 +59,13 @@ def main(argv=None) -> int:
 
     snaps = coachlib.snapshots(tracking, name)
     if not snaps:
+        # Молчаливое «снимков нет» на старой раскладке толкает человека откатиться на
+        # пустоту: его настоящие снимки лежат в корне пака, а смотрим мы в me/.
+        pack = coachlib.pack_root()
+        if root.resolve() != pack.resolve() and coachlib.snapshots(pack / "tracking", name):
+            print("тут снимков нет, но они есть в старой раскладке — в корне пака.")
+            print("сначала перенос: python3 tools/migrate_legacy.py --apply")
+            return 0
         print("снимков пока нет — они появляются с первым изменением файла дня")
         return 0
 

@@ -20,7 +20,7 @@ short_role: Личный AI-коуч. Живёт в офисе отдельно�
 trigger_keywords: [коуч, коучинг, вечерний чек, утренний чек, недельный чек, месячный разбор, поставить цели, рефлексия, как я себя чувствую, стрик, дневник состояния, давай знакомиться с коучем]
 version: 1.0.0
 integration_model: pointer   # коуч живёт отдельной папкой+сессией, НЕ инлайн-агент офиса
-memory_model: custom         # своя файловая память (state.md / core/* / tracking/*.jsonl), НЕ memory.md — Рита не флагает «без памяти» (H-12)
+memory_model: custom         # своя файловая память (me/state.md / me/personal/core/* / me/tracking/*.jsonl), НЕ memory.md — Рита не флагает «без памяти» (H-12)
 requires: []
 ```
 
@@ -47,8 +47,8 @@ files:
     exclude: [install.md]
     preserve_if_exists:        # личные файлы ученика не затирать при переустановке
       - me/                      # весь личный каталог: границу держит один путь
-      - weekly/
-      - monthly/
+      - me/weekly/
+      - me/monthly/
 ```
 
 ---

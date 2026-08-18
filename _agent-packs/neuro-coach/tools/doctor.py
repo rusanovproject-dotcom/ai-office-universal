@@ -294,12 +294,18 @@ def check_rhythm(store: coachlib.Store, today, rep: Report):
     rep.ok(f"стрик {streak}, лучший {best}")
 
 
-def hook_line(store: coachlib.Store, today, hour: int) -> str:
+def hook_line(store: coachlib.Store, today, hour: int, legacy: list = ()) -> str:
     """Одна строка на входе в сессию. Молчим, пока говорить не о чем.
 
     Говорим ровно в двух случаях: вчерашний вечер остался незакрытым, либо уже вечер, а
     сегодняшний день не закрыт. Запись сна за сегодня закрытием НЕ считается.
+
+    Исключение — старая раскладка. Раньше проверка «нет записей → молчим» глушила хук
+    ровно тогда, когда история человека лежала не там: он узнавал о беде, только заметив
+    стрик 1 вместо сорока.
     """
+    if legacy:
+        return "[коуч] твои записи в старой раскладке — перенос: python3 tools/migrate_legacy.py"
     if not store.rows or coachlib.is_closed(store.get(today)):
         return ""
     streak = coachlib.streak(store.rows, today)
@@ -325,12 +331,20 @@ def main(argv=None) -> int:
     store = coachlib.Store(me)
 
     if args.hook:
-        line = hook_line(store, today, moment.hour)
+        line = hook_line(store, today, moment.hour,
+                         legacy=coachlib.legacy_personal(pack) if me != pack else [])
         if line:
             print(line)
         return 0
 
     rep = Report()
+    # Куда именно смотрел — первой строкой. Без этого прогон из копии, у которой в шелле
+    # висит чужой COACH_ROOT, выглядит в отчёте неотличимо от прогона по своей папке.
+    rep.ok(f"фундамент: {pack}")
+    rep.ok(f"личное: {me}")
+    if os.environ.get("COACH_NOW"):
+        rep.warn(f"время взято из COACH_NOW={os.environ['COACH_NOW']} — "
+                 "все дни считаются от него, дни склеятся")
     version = sys.version_info
     if version < (3, 9):
         rep.fail(f"нужен Python 3.9+, у тебя {version.major}.{version.minor}")

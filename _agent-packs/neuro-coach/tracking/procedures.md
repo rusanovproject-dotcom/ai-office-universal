@@ -21,7 +21,7 @@ updated: 2026-05-23
 3. Собирает отчёт-комбо из weekly/TEMPLATE.md:
    опора (что держало) · траектория смысла (по «Итогам» и meaning) · что исчезло (тема была — пропала).
 4. Сверяет с me/business/goals.md (фокусы недели): что из week_focuses сдвинулось, что нет.
-5. Обновляет patterns/: новые точки в гипотезы, проверка порогов (hypothesis→confirmed→core). Сюда же — корреляции `energy`↔`sleep_h`/`workout` за неделю (читатель полей sleep_h/workout: кандидаты в `me/personal/patterns/energy`, помечать «корреляция, не причина»). **Читатели новых полей (2026-05-24):**
+5. Обновляет me/personal/patterns/: новые точки в гипотезы, проверка порогов (hypothesis→confirmed→core). Сюда же — корреляции `energy`↔`sleep_h`/`workout` за неделю (читатель полей sleep_h/workout: кандидаты в `me/personal/patterns/energy`, помечать «корреляция, не причина»). **Читатели новых полей (2026-05-24):**
    - **дни высокого `focus`** → паттерн фокуса в `me/personal/patterns/productivity` («собран, когда…»); дни низкого `charge` → что его роняет (сон/стресс/энергия — видно по компонентам).
    - **Калибровка `sleep_h`↔`rested`:** устойчивая связка (сколько часов даёт ощущение «выспался») → личная норма сна. Норма стабилизировалась → пишу в `me/personal/core/profile.md` операционку («норма сна ~X ч») — это персональный пик `sleep_score` (metrics-schema, вместо дефолтных 8ч). Расхождение «спал много / rested низкий» устойчивое → гипотеза в `me/personal/patterns/energy` (качество сна, не часы).
 6. Пишет me/weekly/YYYY-WXX.md (отчёт + cache-блок).
@@ -55,7 +55,7 @@ updated: 2026-05-23
    - confirmed/core-паттерн из me/personal/patterns/  →  стратегия в me/personal/core/what-works.md (≤25, слабейшее в me/_archive)
    - устойчивый факт (пики энергии и т.п.) →  me/personal/core/profile.md операционка
 4. Пишет me/monthly/YYYY-MM.md.
-5. АРХИВ: daily-файлы свёрнутого месяца переезжают в _archive/YYYY-MM/.
+5. АРХИВ: daily-файлы свёрнутого месяца переезжают в me/_archive/YYYY-MM/.
    Свёртка их уже впитала, в daily/ они больше не нужны (за 18 мес иначе ~550 файлов).
    metrics-YYYY.jsonl остаётся на месте — это источник правды, не сырьё.
 6. ОБЯЗАТЕЛЬНО: me/state.md ← last_monthly + что промоутнул.

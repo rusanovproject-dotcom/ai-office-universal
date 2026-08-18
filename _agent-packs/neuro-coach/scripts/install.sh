@@ -6,10 +6,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
+# Ставим в ТУ папку, из которой запущены. Унаследованный из шелла COACH_ROOT уводил
+# bootstrap и doctor в чужой инстанс: пробная установка молча писала в боевой, а отчёт
+# описывал не ту папку — по выводу это было неотличимо.
+export COACH_ROOT="$ROOT"
+ME_ROOT="$(python3 -c 'import sys; sys.path.insert(0, "tools"); import coachlib; print(coachlib.me_root())')"
 
 say() { printf '%s\n' "$1"; }
 
 say "Ставлю коуча в: $ROOT"
+say "Личное будет в:  $ME_ROOT"
 say ""
 
 # ---------------------------------------------------------------- 1. Python
@@ -57,7 +63,7 @@ bash scripts/bootstrap.sh | sed 's/^/· /'
 
 # ---------------------------------------------------------------- 4. Конфиг (таймзона + откат суток)
 # Конфиг — личный файл (таймзона человека, его чат, его расписание), поэтому живёт в me/.
-CONFIG="$(python3 -c 'import sys; sys.path.insert(0, "tools"); import coachlib; print(coachlib.me_root() / "config.json")')"
+CONFIG="$ME_ROOT/config.json"
 if [ -f "$CONFIG" ]; then
   say "· $CONFIG уже есть — не трогаю"
 else
