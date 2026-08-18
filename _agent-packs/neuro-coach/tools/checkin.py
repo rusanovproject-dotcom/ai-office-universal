@@ -26,11 +26,6 @@ import coachlib  # noqa: E402
 from coachlib import ValidationError  # noqa: E402
 
 
-def coach_root() -> Path:
-    import os
-
-    override = os.environ.get("COACH_ROOT")
-    return Path(override) if override else Path(__file__).resolve().parents[1]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -101,7 +96,7 @@ def collect_fields(args) -> dict:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    root = coach_root()
+    root = coachlib.me_root()
     cfg = coachlib.load_config(root)
     moment = coachlib.now(cfg)
     today = coachlib.logical_date(moment, coachlib.rollover_hour(cfg))

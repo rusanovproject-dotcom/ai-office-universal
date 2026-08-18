@@ -73,6 +73,71 @@ class ValidationError(ValueError):
 
 
 # --------------------------------------------------------------------------------------
+# Два корня: фундамент и личное
+# --------------------------------------------------------------------------------------
+#
+# Фундамент (`pack_root`) — душа, роутер, навыки, скрипты, шаблоны. Обновление перезаписывает
+# его целиком. Личное (`me_root`) — всё, во что коуч пишет по ходу жизни человека; обновление
+# сюда не заходит НИКОГДА. Граница держится путём, а не аккуратностью: один путь — одна граница
+# (принцип 7 конституции; инцидент /update-office снёс людям правки ровно потому, что
+# граница держалась прозой).
+
+
+def pack_root() -> Path:
+    """Корень фундамента: шаблоны, скрипты, разрешения. `COACH_ROOT` перебивает — для тестов."""
+    override = os.environ.get("COACH_ROOT")
+    return Path(override) if override else Path(__file__).resolve().parents[1]
+
+
+def me_root() -> Path:
+    """Корень личного. `COACH_ME` перебивает — личное можно держать вообще вне пака."""
+    override = os.environ.get("COACH_ME")
+    return Path(override) if override else pack_root() / "me"
+
+
+# Рабочие файлы человека: где лежит шаблон в фундаменте → куда встаёт рабочая копия в личном.
+# Один список на весь пак: по нему разворачивает установщик и по нему же проверяет doctor —
+# иначе они разъезжаются молча (шаблон переименовали, установщик знает, доктор нет).
+WORKING_FILES = (
+    ("state.template.md", "state.md"),
+    ("overrides.template.md", "overrides.md"),
+    ("goals.template.md", "business/goals.md"),
+    ("open-loops.template.md", "business/open-loops.md"),
+    ("decisions.template.md", "business/decisions.md"),
+    ("commitments.template.md", "business/commitments.md"),
+    ("core/profile.template.md", "personal/core/profile.md"),
+    ("core/drives.template.md", "personal/core/drives.md"),
+    ("core/history.template.md", "personal/core/history.md"),
+    ("core/people.template.md", "personal/core/people.md"),
+    ("core/what-works.template.md", "personal/core/what-works.md"),
+    ("patterns/energy.template.md", "personal/patterns/energy.md"),
+    ("patterns/productivity.template.md", "personal/patterns/productivity.md"),
+    ("patterns/procrastination.template.md", "personal/patterns/procrastination.md"),
+)
+
+# Каталоги дерева `me/` (ARCHITECTURE §«Дерево путей человека»). Пустые тоже нужны:
+# коуч должен видеть, куда класть, до того как там что-то появилось.
+ME_DIRS = (
+    "business/projects-notes",
+    "data",
+    "personal/core",
+    "personal/patterns",
+    "personal/diary",
+    "inbox/transcripts",
+    "tracking/daily",
+    "weekly",
+    "monthly",
+)
+
+# Старая раскладка: личное лежало в корне пака. Инстансы, поставленные до разделения,
+# держат данные тут — doctor обязан сказать об этом вслух, а не молча смотреть в пустое me/.
+LEGACY_PERSONAL = (
+    "goals.md", "state.md", "open-loops.md", "decisions.md", "commitments.md",
+    "core/profile.md", "patterns/energy.md",
+)
+
+
+# --------------------------------------------------------------------------------------
 # Конфиг и логический день
 # --------------------------------------------------------------------------------------
 

@@ -25,9 +25,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coachlib  # noqa: E402
 
 
-def coach_root() -> Path:
-    override = os.environ.get("COACH_ROOT")
-    return Path(override) if override else Path(__file__).resolve().parents[1]
 
 
 def describe(path: Path) -> str:
@@ -52,7 +49,7 @@ def main(argv=None) -> int:
     p.add_argument("--year", type=int, help="год файла метрик (по умолчанию текущий логический)")
     args = p.parse_args(argv)
 
-    root = coach_root()
+    root = coachlib.me_root()
     cfg = coachlib.load_config(root)
     today = coachlib.logical_date(coachlib.now(cfg), coachlib.rollover_hour(cfg))
     year = args.year or today.year

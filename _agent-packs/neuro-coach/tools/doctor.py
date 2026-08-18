@@ -24,16 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import coachlib  # noqa: E402
 
 REQUIRED_PERMISSIONS = ("tools/checkin.py", "tools/report.py", "tools/doctor.py")
-WORKING_FILES = (
-    ("state.md", "state.template.md"),
-    ("goals.md", "goals.template.md"),
-    ("core/profile.md", "core/profile.template.md"),
-)
-
-
-def coach_root() -> Path:
-    override = os.environ.get("COACH_ROOT")
-    return Path(override) if override else Path(__file__).resolve().parents[1]
 
 
 class Report:
@@ -97,12 +87,35 @@ def check_config(root: Path, rep: Report) -> dict:
     return cfg
 
 
-def check_working_files(root: Path, rep: Report):
-    missing = [name for name, template in WORKING_FILES if (root / template).exists() and not (root / name).exists()]
+def check_working_files(pack: Path, me: Path, rep: Report):
+    """Шаблон живёт в фундаменте, рабочая копия — в личном. Считаем недостающими только те,
+    у которых шаблон реально есть: пак может ехать урезанным, и врать про это не надо."""
+    missing = [
+        f"me/{dest}"
+        for template, dest in coachlib.WORKING_FILES
+        if (pack / template).exists() and not (me / dest).exists()
+    ]
     if missing:
         rep.fail("нет рабочих файлов: " + ", ".join(missing) + " — запусти установщик: bash scripts/install.sh")
-    elif any((root / template).exists() for _, template in WORKING_FILES):
+    elif any((pack / template).exists() for template, _ in coachlib.WORKING_FILES):
         rep.ok("рабочие файлы на месте")
+
+
+def check_legacy_layout(pack: Path, me: Path, rep: Report):
+    """Инстанс, поставленный до разделения корней, держит личное в корне пака.
+
+    Молчать тут нельзя: скрипты уже читают me/, человек видит пустого коуча и решает, что
+    потерял записи. Говорим прямо и показываем, чем это лечится.
+    """
+    if me.resolve() == pack.resolve():
+        return
+    stale = [name for name in coachlib.LEGACY_PERSONAL if (pack / name).exists()]
+    if stale:
+        rep.warn(
+            "старая раскладка: твои записи лежат в корне пака (" + ", ".join(stale[:3])
+            + (f" и ещё {len(stale) - 3}" if len(stale) > 3 else "")
+            + ") — коуч читает me/. Перенос: скрипт миграции, руками не двигай"
+        )
 
 
 def check_metrics(root: Path, store: coachlib.Store, rep: Report, fix: bool):
@@ -155,13 +168,16 @@ def check_permissions(root: Path, rep: Report):
         rep.ok("разрешения на скрипты стоят — доступ каждый вечер не спрашивается")
 
 
-def check_privacy(root: Path, rep: Report):
+def check_privacy(pack: Path, me: Path, rep: Report):
     """Проверяем ФАКТ закрытия каждого личного пути, а не наличие подстрок в .gitignore.
 
     Подстрока «tracking/daily» может стоять в комментарии, а дневник при этом уезжать в git.
     Спрашиваем у самого git: закрыт путь или нет.
+
+    Спрашиваем про пути ВНУТРИ `me/` — после разделения корней личное лежит только там,
+    и закрытым обязан быть весь каталог, а не перечисленные когда-то файлы.
     """
-    path = root / ".gitignore"
+    path = pack / ".gitignore"
     if not path.exists():
         rep.fail("нет .gitignore коуча — твои записи могут уехать в git. Верни его: bash scripts/install.sh")
         return
@@ -173,22 +189,31 @@ def check_privacy(root: Path, rep: Report):
         f"tracking/metrics-{year}.jsonl",
         "tracking/daily/2026-08/12.md",
         "tracking/daily/2026-08-12.md",
-        "core/profile.md",
-        "core/people.md",
-        "goals.md",
+        "tracking/body-log.md",
+        "personal/core/profile.md",
+        "personal/core/people.md",
+        "personal/patterns/procrastination.md",
+        "personal/diary/2026-08-12.md",
+        "business/goals.md",
+        "business/open-loops.md",
+        "business/decisions.md",
+        "business/commitments.md",
+        "business/projects-notes/x.md",
+        "inbox/transcripts/planerka.md",
+        "data/life.db",
         "state.md",
         "config.json",
-        "open-loops.md",
-        "decisions.md",
-        "commitments.md",
-        "patterns/procrastination.md",
+        "overrides.md",
         "weekly/2026-W33.md",
         "monthly/2026-08.md",
     ]
+    # Спрашиваем git из каталога личного: он может лежать и вне пака (COACH_ME).
+    base = me if me.exists() else pack
+    prefix = "" if base is me else "me/"
     try:
         inside = subprocess.run(
             ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=root, capture_output=True, text=True, timeout=10,
+            cwd=base, capture_output=True, text=True, timeout=10,
         )
         if inside.returncode != 0:
             # Папка пока вне git, но её могут закоммитить позже — проверяем хотя бы текст правил.
@@ -196,9 +221,10 @@ def check_privacy(root: Path, rep: Report):
             return
         leaking = []
         for rel in personal:
-            res = subprocess.run(["git", "check-ignore", "-q", rel], cwd=root, capture_output=True, timeout=10)
+            res = subprocess.run(["git", "check-ignore", "-q", prefix + rel],
+                                 cwd=base, capture_output=True, timeout=10)
             if res.returncode != 0:
-                leaking.append(rel)
+                leaking.append("me/" + rel)
         if leaking:
             rep.fail(
                 "git НЕ закрывает твои записи: " + ", ".join(leaking[:4])
@@ -220,12 +246,9 @@ def check_privacy_by_text(path: Path, rep: Report, extra: str):
     ]
     text = "\n".join(rules)
     missing = []
-    if "tracking/daily" not in text:
-        missing.append("дневник")
-    if "metrics-" not in text:
-        missing.append("метрики")
-    if "open-loops.md" not in text:
-        missing.append("петли и тревоги")
+    # После разделения корней достаточно одного правила на весь каталог личного — его и ищем.
+    if not any(rule.rstrip("/*").endswith("me") for rule in rules):
+        missing.append("каталог me/ целиком")
     if missing:
         rep.fail(f".gitignore не закрывает: {', '.join(missing)} — записи могут уехать в git ({extra})")
     else:
@@ -272,11 +295,12 @@ def main(argv=None) -> int:
     p.add_argument("--hook", action="store_true", help="одна строка для приветствия сессии")
     args = p.parse_args(argv)
 
-    root = coach_root()
-    cfg = coachlib.load_config(root) if (root / "config.json").exists() else {"tz": None, "day_rollover": "05:00"}
+    pack = coachlib.pack_root()
+    me = coachlib.me_root()
+    cfg = coachlib.load_config(me) if (me / "config.json").exists() else {"tz": None, "day_rollover": "05:00"}
     moment = coachlib.now(cfg)
     today = coachlib.logical_date(moment, coachlib.rollover_hour(cfg))
-    store = coachlib.Store(root)
+    store = coachlib.Store(me)
 
     if args.hook:
         line = hook_line(store, today, moment.hour)
@@ -291,17 +315,18 @@ def main(argv=None) -> int:
     else:
         rep.ok(f"Python {version.major}.{version.minor}")
 
-    check_config(root, rep)
-    check_working_files(root, rep)
+    check_config(me, rep)
+    check_working_files(pack, me, rep)
+    check_legacy_layout(pack, me, rep)
 
     if args.fix and (store.broken or store.duplicates_merged):
-        check_metrics(root, store, rep, fix=True)
+        check_metrics(me, store, rep, fix=True)
         store.save()
     else:
-        check_metrics(root, store, rep, fix=False)
+        check_metrics(me, store, rep, fix=False)
 
-    check_permissions(root, rep)
-    check_privacy(root, rep)
+    check_permissions(pack, rep)
+    check_privacy(pack, me, rep)
     check_rhythm(store, today, rep)
     rep.show()
     return 1 if rep.errors else 0

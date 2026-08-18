@@ -15,7 +15,7 @@
 
 1. **Файлы — источник правды.** Markdown + один jsonl на числа. БД нет.
 2. **Курирование, не логирование.** Автозагрузка маленькая, со сведённым бюджетом. Остальное — по запросу.
-3. **Сжатие снизу вверх — процедура с исполнителем** (`state.md`), не пожелание.
+3. **Сжатие снизу вверх — процедура с исполнителем** (`me/state.md`), не пожелание.
 4. **Контекст под задачу.** 6 режимов, каждый — реально другой набор файлов.
 5. **Данные ведут к действию.** Поле живёт, только если на него реагируешь по-разному.
 6. **Коуч ведёт, а не отвечает.** Есть проактивный контур (тишина, возврат к обещанию, мёртвая цель). Макс 1 инициация/день.
@@ -71,17 +71,35 @@
 
 ## Карта дерева
 
+Два корня, и это главное различение пака.
+
+**ФУНДАМЕНТ** — обновление перезаписывает его целиком, человек сюда не пишет:
+
 ```
-soul.md · method.md · state.md          ядро личности + ремесло + курсоры
-goals · commitments · decisions · open-loops   accountability (корень)
-core/        profile · drives · history · people · what-works
-patterns/    energy · productivity · procrastination   (статус: hypothesis→confirmed→core)
-tracking/    daily/YYYY-MM/DD.md · metrics-YYYY.jsonl   (jsonl = единственный источник чисел)
-weekly/ · monthly/                       свёртки + промоушн в ядро
-skills/      14 навыков: плейбуки ведения (вкл. goal-setting) + движок утреннего шоу + генератор недельного отчёта
-_archive/    свёрнутое сырьё
+soul.md · method.md · router.md · CLAUDE.md   характер, ремесло, маршрутизация
+skills/      14 навыков: плейбуки ведения + движок утреннего шоу + генератор отчёта
+tools/       coachlib · checkin · report · doctor · restore · init_me   (числа и даты — код)
+scripts/     install · bootstrap · update
+*.template.* · tracking/metrics-schema.md · tracking/procedures.md   шаблоны и правила
 ```
+
+**ЛИЧНОЕ (`me/`)** — установщик и обновление сюда не заходят НИКОГДА:
+
+```
+me/business/     goals · commitments · decisions · open-loops · projects-notes/   дело
+me/personal/     core/ (profile · drives · history · people · what-works) ·
+                 patterns/ (hypothesis→confirmed→core) · diary/                   жизнь
+me/tracking/     daily/YYYY-MM/DD.md · metrics-YYYY.jsonl   (jsonl = единственный источник чисел)
+me/inbox/        вкинутое, ещё не разложенное (+ transcripts/)
+me/data/         единая база задач и дней
+me/weekly/ · me/monthly/    свёртки + промоушн в ядро
+me/state.md · me/config.json · me/overrides.md   курсоры · настройки · его поправки мне
+_archive/        свёрнутое сырьё
+```
+
+Граница держится ПУТЁМ, а не аккуратностью: чтобы личное утекло в git или под обновление,
+файл надо сознательно положить мимо `me/`. Куда что писать — таблица в `router.md`.
 
 Зрелость данных: `state.cold_start` (булев) + `state.onboarded_at` (дата). В первые ~2 недели честно «ещё узнаю тебя» — не выдумываешь паттерны.
 
-> Все боевые файлы собраны и в работе: `soul.md`, `method.md`, `state.md`, `core/*`, 14 `skills/*`, `router.md`, `docs/SPEC.md`. Зрелость конкретного инстанса определяется флагами `cold_start`/`onboarded_at` (см. выше), а не «этапом сборки».
+> Все боевые файлы собраны и в работе: `soul.md`, `method.md`, `me/state.md`, `me/personal/core/*`, 14 `skills/*`, `router.md`, `docs/SPEC.md`. Зрелость конкретного инстанса определяется флагами `cold_start`/`onboarded_at` (см. выше), а не «этапом сборки».

@@ -57,6 +57,6 @@ month: YYYY-MM
 ## ⬆️ Промоушн (выполнен только при записи в state)
 <!-- паттерн дорос → стратегия в ядро. Промоушн без записи в state.md = НЕ выполнен. -->
 
-- [ ] `confirmed`/`core` паттерн из `patterns/` → стратегия в `core/what-works.md`
-- [ ] устойчивый факт (напр. пики энергии) → `core/profile.md` операционка
-- [ ] записать факт промоушна в `state.md` (last_monthly + что промоутнул)
+- [ ] `confirmed`/`core` паттерн из `me/personal/patterns/` → стратегия в `me/personal/core/what-works.md`
+- [ ] устойчивый факт (напр. пики энергии) → `me/personal/core/profile.md` операционка
+- [ ] записать факт промоушна в `me/state.md` (last_monthly + что промоутнул)

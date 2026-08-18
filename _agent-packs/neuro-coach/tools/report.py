@@ -38,11 +38,6 @@ TEXT_LABELS = [
 ]
 
 
-def coach_root() -> Path:
-    import os
-
-    override = os.environ.get("COACH_ROOT")
-    return Path(override) if override else Path(__file__).resolve().parents[1]
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -157,7 +152,7 @@ def main(argv=None) -> int:
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
 
-    root = coach_root()
+    root = coachlib.me_root()
     cfg = coachlib.load_config(root)
     moment = coachlib.now(cfg)
     today = coachlib.logical_date(moment, coachlib.rollover_hour(cfg))

@@ -14,10 +14,19 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[1]
 
 
-def run(script, *args, root=None, now=None, stdin=None):
+def run(script, *args, root=None, me=None, now=None, stdin=None):
+    """Запуск скрипта как его зовёт коуч.
+
+    `root` — корень фундамента, `me` — корень личного. Тесты, которым важны только данные,
+    передают один `root` и получают личное там же: разделение корней проверяется отдельно,
+    в test_me_root.py, и незачем размазывать эту проверку по каждому тесту записи дня.
+    """
     env = dict(os.environ)
     if root:
         env["COACH_ROOT"] = str(root)
+        env.setdefault("COACH_ME", str(root))
+    if me:
+        env["COACH_ME"] = str(me)
     if now:
         env["COACH_NOW"] = now
     return subprocess.run(
@@ -293,10 +302,13 @@ class ReportTest(unittest.TestCase):
 
 
 class DoctorTest(unittest.TestCase):
+    """Доктор смотрит в два корня: фундамент (разрешения, .gitignore) и личное (данные)."""
+
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.root = Path(self.dir.name)
-        (self.root / "tracking").mkdir()
+        self.me = self.root / "me"
+        (self.me / "tracking").mkdir(parents=True)
         (self.root / ".claude").mkdir()
         (self.root / ".claude" / "settings.json").write_text(
             json.dumps({"permissions": {"allow": ["Bash(python3 tools/checkin.py:*)",
@@ -304,11 +316,9 @@ class DoctorTest(unittest.TestCase):
                                                   "Bash(python3 tools/doctor.py:*)"]}}),
             encoding="utf-8",
         )
-        (self.root / ".gitignore").write_text(
-            "tracking/metrics-*.jsonl\ntracking/daily/**\nopen-loops.md\nstate.md\n", encoding="utf-8"
-        )
-        (self.root / "config.json").write_text('{"tz": "Europe/Moscow", "day_rollover": "05:00"}', encoding="utf-8")
-        (self.root / "tracking" / "metrics-2026.jsonl").write_text(
+        (self.root / ".gitignore").write_text("me/\n", encoding="utf-8")
+        (self.me / "config.json").write_text('{"tz": "Europe/Moscow", "day_rollover": "05:00"}', encoding="utf-8")
+        (self.me / "tracking" / "metrics-2026.jsonl").write_text(
             '{"v":2,"date":"2026-08-11","day_score":8,"check_done":"full","day_type":"normal"}\n',
             encoding="utf-8",
         )
@@ -316,60 +326,63 @@ class DoctorTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
+    def doctor(self, *args, now=None):
+        return run("doctor.py", *args, root=self.root, me=self.me, now=now)
+
     def test_healthy_setup_exits_zero(self):
-        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        res = self.doctor(now="2026-08-12T10:00:00")
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         self.assertIn("стрик", res.stdout.lower())
 
     def test_missing_permissions_is_reported(self):
         (self.root / ".claude" / "settings.json").write_text('{"permissions": {"allow": []}}', encoding="utf-8")
-        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        res = self.doctor(now="2026-08-12T10:00:00")
         self.assertEqual(res.returncode, 1)
         self.assertIn("разрешен", res.stdout.lower())
 
     def test_missing_gitignore_protection_is_reported(self):
         (self.root / ".gitignore").write_text("# пусто\n", encoding="utf-8")
-        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        res = self.doctor(now="2026-08-12T10:00:00")
         self.assertEqual(res.returncode, 1)
         self.assertIn("gitignore", res.stdout.lower())
 
     def test_duplicates_detected_and_fixed(self):
-        (self.root / "tracking" / "metrics-2026.jsonl").write_text(
+        (self.me / "tracking" / "metrics-2026.jsonl").write_text(
             '{"v":2,"date":"2026-08-11","day_score":8,"check_done":"full"}\n'
             '{"v":2,"date":"2026-08-11","tasks_done":2}\n',
             encoding="utf-8",
         )
-        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        res = self.doctor(now="2026-08-12T10:00:00")
         self.assertEqual(res.returncode, 1)
         self.assertIn("дубл", res.stdout.lower())
 
-        fixed = run("doctor.py", "--fix", root=self.root, now="2026-08-12T10:00:00")
+        fixed = self.doctor("--fix", now="2026-08-12T10:00:00")
         self.assertEqual(fixed.returncode, 0, fixed.stdout)
         rows = [
             json.loads(x)
-            for x in (self.root / "tracking" / "metrics-2026.jsonl").read_text(encoding="utf-8").splitlines()
+            for x in (self.me / "tracking" / "metrics-2026.jsonl").read_text(encoding="utf-8").splitlines()
             if x.strip()
         ]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["tasks_done"], 2)
 
     def test_broken_line_detected(self):
-        with (self.root / "tracking" / "metrics-2026.jsonl").open("a", encoding="utf-8") as fh:
+        with (self.me / "tracking" / "metrics-2026.jsonl").open("a", encoding="utf-8") as fh:
             fh.write("{битая строка\n")
-        res = run("doctor.py", root=self.root, now="2026-08-12T10:00:00")
+        res = self.doctor(now="2026-08-12T10:00:00")
         self.assertEqual(res.returncode, 1)
         self.assertIn("разобрал", res.stdout.lower())
 
     def test_yesterday_gap_is_told_not_screamed(self):
-        res = run("doctor.py", root=self.root, now="2026-08-14T10:00:00")
+        res = self.doctor(now="2026-08-14T10:00:00")
         self.assertIn("2026-08-13", res.stdout, "говорит, что вчерашний день не закрыт")
 
     def test_hook_line_is_short_and_silent_when_closed(self):
-        res = run("doctor.py", "--hook", root=self.root, now="2026-08-11T23:00:00")
+        res = self.doctor("--hook", now="2026-08-11T23:00:00")
         self.assertEqual(res.returncode, 0)
         self.assertEqual(res.stdout.strip(), "", "день закрыт — хук молчит")
 
-        res2 = run("doctor.py", "--hook", root=self.root, now="2026-08-13T10:00:00")
+        res2 = self.doctor("--hook", now="2026-08-13T10:00:00")
         self.assertEqual(res2.returncode, 0)
         self.assertIn("не закрыт", res2.stdout)
         self.assertLessEqual(len(res2.stdout.strip().splitlines()), 1, "хук — одна строка")
@@ -465,12 +478,16 @@ class TimezoneTest(unittest.TestCase):
         pack = TOOLS.parent
         subprocess.run(["rsync", "-a", "--exclude", "__pycache__", f"{pack}/", f"{self.root}/"],
                        check=True, capture_output=True)
-        (self.root / "config.json").unlink(missing_ok=True)
+        (self.root / "me" / "config.json").unlink(missing_ok=True)
         env = dict(os.environ, COACH_TZ="Asia/Novosibirsk")
+        env.pop("COACH_ROOT", None)
+        env.pop("COACH_ME", None)
         res = subprocess.run(["bash", "scripts/install.sh"], cwd=self.root, capture_output=True, text=True, env=env)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-        cfg = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((self.root / "me" / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["tz"], "Asia/Novosibirsk")
+        self.assertIn("chat_id", cfg, "движку нужен слот под чат человека")
+        self.assertIn("schedule", cfg, "расписание ритуалов задаётся конфигом, а не кодом")
 
 
 class RestoreTest(unittest.TestCase):
@@ -592,7 +609,13 @@ class PrivacyTest(unittest.TestCase):
 class BootstrapTest(unittest.TestCase):
     """Накопительные файлы (петли, решения, паттерны) обязаны разворачиваться из шаблонов."""
 
-    WORKING = ["open-loops.md", "decisions.md", "commitments.md", "patterns/procrastination.md"]
+    # шаблон в фундаменте → рабочая копия в личном
+    WORKING = [
+        ("open-loops.template.md", "me/business/open-loops.md"),
+        ("decisions.template.md", "me/business/decisions.md"),
+        ("commitments.template.md", "me/business/commitments.md"),
+        ("patterns/procrastination.template.md", "me/personal/patterns/procrastination.md"),
+    ]
 
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -606,21 +629,24 @@ class BootstrapTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
+    def bootstrap(self):
+        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
+
     def test_templates_exist_for_accumulating_files(self):
-        for rel in self.WORKING:
-            template = self.root / rel.replace(".md", ".template.md")
-            self.assertTrue(template.exists(), f"нет шаблона {template.name} — файл будет ездить в git заполненным")
+        for template, _ in self.WORKING:
+            path = self.root / template
+            self.assertTrue(path.exists(), f"нет шаблона {path.name} — файл будет ездить в git заполненным")
 
     def test_bootstrap_creates_working_copies(self):
-        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
-        for rel in self.WORKING:
+        self.bootstrap()
+        for _, rel in self.WORKING:
             self.assertTrue((self.root / rel).exists(), f"bootstrap не создал {rel}")
 
     def test_bootstrap_does_not_touch_existing(self):
-        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
-        marked = self.root / "open-loops.md"
+        self.bootstrap()
+        marked = self.root / "me" / "business" / "open-loops.md"
         marked.write_text("моя живая петля\n", encoding="utf-8")
-        subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root, check=True, capture_output=True)
+        self.bootstrap()
         self.assertEqual(marked.read_text(encoding="utf-8"), "моя живая петля\n")
 
 
