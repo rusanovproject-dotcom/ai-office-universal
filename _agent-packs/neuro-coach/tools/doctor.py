@@ -104,17 +104,19 @@ def check_working_files(pack: Path, me: Path, rep: Report):
 def check_legacy_layout(pack: Path, me: Path, rep: Report):
     """Инстанс, поставленный до разделения корней, держит личное в корне пака.
 
-    Молчать тут нельзя: скрипты уже читают me/, человек видит пустого коуча и решает, что
-    потерял записи. Говорим прямо и показываем, чем это лечится.
+    Это ❌, а не предупреждение: скрипты уже читают me/, и пока перенос не сделан, коуч
+    работает с пустой историей — стрик ноль, профиль шаблонный. Человек в этот момент
+    решает, что потерял записи. Говорим прямо и даём ровно ту команду, которая лечит.
     """
     if me.resolve() == pack.resolve():
         return
-    stale = [name for name in coachlib.LEGACY_PERSONAL if (pack / name).exists()]
+    stale = coachlib.legacy_personal(pack)
     if stale:
-        rep.warn(
-            "старая раскладка: твои записи лежат в корне пака (" + ", ".join(stale[:3])
+        rep.fail(
+            "старая раскладка: твои записи в корне пака (" + ", ".join(stale[:3])
             + (f" и ещё {len(stale) - 3}" if len(stale) > 3 else "")
-            + ") — коуч читает me/. Перенос: скрипт миграции, руками не двигай"
+            + "), а коуч читает me/ — пока не перенесены, он тебя не помнит. "
+            + "Посмотреть и перенести: python3 tools/migrate_legacy.py [--apply]"
         )
 
 
@@ -208,21 +210,41 @@ def check_privacy(pack: Path, me: Path, rep: Report):
         "monthly/2026-08.md",
     ]
     # Спрашиваем git из каталога личного: он может лежать и вне пака (COACH_ME).
-    base = me if me.exists() else pack
-    prefix = "" if base is me else "me/"
+    # Если каталога ещё нет — проверять НЕЧЕГО, и говорить «закрыто» в этом случае нельзя:
+    # зелёная строка про непроверенное — худший вид вранья в этом скрипте.
+    if not me.exists():
+        rep.warn("личного каталога ещё нет — проверять было нечего, скажу после первой записи")
+        return
+
     try:
         inside = subprocess.run(
             ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=base, capture_output=True, text=True, timeout=10,
+            cwd=me, capture_output=True, text=True, timeout=10,
         )
         if inside.returncode != 0:
-            # Папка пока вне git, но её могут закоммитить позже — проверяем хотя бы текст правил.
-            check_privacy_by_text(path, rep, extra="папка пока вне git")
+            # Каталог вне git — уехать сейчас некуда. Но правило проверить всё равно надо:
+            # человек однажды заведёт тут репозиторий, и защита должна быть готова заранее.
+            check_privacy_by_text(path, rep, extra="записи пока вне git — уехать некуда")
             return
+
+        # `.gitignore` не действует на файл, который УЖЕ в индексе. «Закрыт правилом» и
+        # «не уедет» — разные вещи, и путать их нельзя: именно так личное и уезжает.
+        tracked = subprocess.run(["git", "ls-files", "--", "."],
+                                 cwd=me, capture_output=True, text=True, timeout=10)
+        already = [line for line in tracked.stdout.splitlines() if line.strip()]
+        if already:
+            rep.fail(
+                "эти записи УЖЕ в git, правило их не спасёт: " + ", ".join(already[:4])
+                + (f" и ещё {len(already) - 4}" if len(already) > 4 else "")
+                + " — убрать из индекса: git rm --cached -r <путь>. "
+                + "Если уже пушил — они в истории удалённого репозитория, чистить надо её"
+            )
+            return
+
         leaking = []
         for rel in personal:
-            res = subprocess.run(["git", "check-ignore", "-q", prefix + rel],
-                                 cwd=base, capture_output=True, timeout=10)
+            res = subprocess.run(["git", "check-ignore", "-q", rel],
+                                 cwd=me, capture_output=True, timeout=10)
             if res.returncode != 0:
                 leaking.append("me/" + rel)
         if leaking:
@@ -244,10 +266,10 @@ def check_privacy_by_text(path: Path, rep: Report, extra: str):
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
-    text = "\n".join(rules)
     missing = []
-    # После разделения корней достаточно одного правила на весь каталог личного — его и ищем.
-    if not any(rule.rstrip("/*").endswith("me") for rule in rules):
+    # Правило ровно на каталог личного. Раньше проверка смотрела «кончается на me» — и
+    # принимала за защиту `readme`, `some/theme` и даже `!me/`, то есть отмену игнора.
+    if not any(rule.rstrip("/") == "me" and not rule.startswith("!") for rule in rules):
         missing.append("каталог me/ целиком")
     if missing:
         rep.fail(f".gitignore не закрывает: {', '.join(missing)} — записи могут уехать в git ({extra})")

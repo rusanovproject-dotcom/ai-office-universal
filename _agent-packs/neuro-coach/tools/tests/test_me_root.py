@@ -21,7 +21,9 @@ TOOLS = PACK / "tools"
 
 
 def run(script, *args, root=None, me=None, now=None):
-    env = dict(os.environ)
+    """Окружение собирается явно: унаследованный COACH_ME увёл бы тесты в живое дерево владельца."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
     if root:
         env["COACH_ROOT"] = str(root)
     if me:
@@ -113,6 +115,7 @@ class MeRootOverrideTest(unittest.TestCase):
         res = run("doctor.py", root=self.root, me=self.me, now="2026-08-12T12:00:00")
         self.assertIn("Asia/Tokyo", res.stdout,
                       "конфиг человека живёт в me/, конфиг из фундамента не должен побеждать")
+        self.assertNotIn("Europe/Moscow", res.stdout, "конфиг фундамента не должен просачиваться")
 
 
 class DoctorBoundaryTest(unittest.TestCase):
@@ -153,7 +156,8 @@ class DoctorBoundaryTest(unittest.TestCase):
         (self.root / ".gitignore").write_text("# пусто\n", encoding="utf-8")
         res = run("doctor.py", root=self.root, now="2026-08-12T12:00:00")
         self.assertIn("git НЕ закрывает твои записи", res.stdout)
-        self.assertIn("me/", res.stdout, "утечкой считается путь под me/, а не старый корневой")
+        self.assertIn("me/tracking/metrics-", res.stdout,
+                      "утечкой считается конкретный путь под me/, а не старый корневой")
 
     def test_privacy_check_passes_when_me_is_closed(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
@@ -189,9 +193,9 @@ class BootstrapSkeletonTest(unittest.TestCase):
         self.dir.cleanup()
 
     def bootstrap(self):
-        env = dict(os.environ)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
         env["COACH_ROOT"] = str(self.root)   # иначе установщик развернёт дерево в живом паке
-        env.pop("COACH_ME", None)
         return subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root,
                               capture_output=True, text=True, env=env)
 
@@ -247,3 +251,271 @@ class BootstrapSkeletonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LegacyInstanceTest(unittest.TestCase):
+    """Живой инстанс, поставленный ДО разделения корней: данные лежат в корне пака.
+
+    Самый дорогой сценарий всей правки. Человек обновляет пак и получает коуча, который
+    читает пустое me/ — стрик обнуляется, история «исчезает». Молчать тут нельзя, а
+    двигать личные файлы молча — тем более (принцип 7: обновление в личное не заходит).
+    Значит: установщик отказывается разворачивать поверх старой раскладки, doctor падает
+    красным и обе стороны называют ОДНУ команду переноса.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        shutil.copytree(PACK / "tools", self.root / "tools",
+                        ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        (self.root / "scripts").mkdir()
+        for name in ("bootstrap.sh", "install.sh", "gitignore.template"):
+            src = PACK / "scripts" / name
+            (self.root / "scripts" / name).write_bytes(src.read_bytes())
+        for template in list(PACK.glob("*.template.*")) + list(PACK.glob("*/*.template.*")):
+            dest = self.root / template.relative_to(PACK)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(template.read_bytes())
+        (PACK / "tracking" / "metrics.template.jsonl")  # шаблон метрик уже скопирован выше
+        # старая раскладка: три закрытых дня и заполненный профиль в КОРНЕ пака
+        (self.root / "tracking").mkdir(exist_ok=True)
+        (self.root / "tracking" / "metrics-2026.jsonl").write_text(
+            "\n".join(json.dumps({"v": 2, "date": d, "day_score": 7, "check_done": "full",
+                                  "day_type": "normal"})
+                      for d in ("2026-08-10", "2026-08-11", "2026-08-12")) + "\n",
+            encoding="utf-8")
+        (self.root / "core").mkdir(exist_ok=True)
+        (self.root / "core" / "profile.md").write_text("мой заполненный профиль", encoding="utf-8")
+        (self.root / "goals.md").write_text("мои цели", encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def env(self):
+        e = {k: v for k, v in os.environ.items()
+             if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
+        e["COACH_ROOT"] = str(self.root)
+        return e
+
+    def test_bootstrap_refuses_to_scaffold_over_legacy(self):
+        res = subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=self.root,
+                             capture_output=True, text=True, env=self.env())
+        self.assertNotEqual(res.returncode, 0, "молчаливое согласие тут стоит истории человека")
+        out = res.stdout + res.stderr
+        self.assertIn("migrate_legacy", out, "надо назвать команду переноса, а не просто отказать")
+        self.assertFalse((self.root / "me" / "tracking" / "metrics-2026.jsonl").exists(),
+                         "пустой файл метрик поверх живой истории — это и есть обнуление стрика")
+
+    def test_doctor_fails_red_on_legacy(self):
+        res = run("doctor.py", root=self.root, now="2026-08-13T10:00:00")
+        self.assertEqual(res.returncode, 1, "старая раскладка — это ❌, а не ⚠️")
+        self.assertIn("migrate_legacy", res.stdout + res.stderr)
+
+    def test_legacy_detected_by_metrics_alone(self):
+        """Человек делал только вечерние чеки: goals.md и state.md он не заводил."""
+        (self.root / "goals.md").unlink()
+        (self.root / "core" / "profile.md").unlink()
+        res = run("doctor.py", root=self.root, now="2026-08-13T10:00:00")
+        self.assertEqual(res.returncode, 1, "инстанс с одними метриками — тоже старая раскладка")
+        self.assertIn("migrate_legacy", res.stdout + res.stderr)
+
+    def test_migrate_legacy_moves_data_and_keeps_streak(self):
+        res = subprocess.run([sys.executable, "tools/migrate_legacy.py", "--apply"],
+                             cwd=self.root, capture_output=True, text=True, env=self.env())
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        self.assertEqual((self.root / "me" / "personal" / "core" / "profile.md").read_text(
+            encoding="utf-8"), "мой заполненный профиль")
+        self.assertEqual((self.root / "me" / "business" / "goals.md").read_text(
+            encoding="utf-8"), "мои цели")
+        streak = subprocess.run([sys.executable, "tools/report.py", "--streak"],
+                                cwd=self.root, capture_output=True, text=True,
+                                env=dict(self.env(), COACH_NOW="2026-08-12T22:00:00"))
+        self.assertEqual(streak.stdout.strip(), "3", "история обязана пережить перенос")
+        after = run("doctor.py", root=self.root, now="2026-08-13T10:00:00")
+        self.assertNotIn("старая раскладка", after.stdout, "после переноса ругаться не на что")
+
+    def test_migrate_legacy_dry_run_by_default(self):
+        res = subprocess.run([sys.executable, "tools/migrate_legacy.py"],
+                             cwd=self.root, capture_output=True, text=True, env=self.env())
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse((self.root / "me" / "business" / "goals.md").exists(),
+                         "без --apply не двигаем ничего")
+        self.assertIn("goals.md", res.stdout)
+
+
+class PrivacyHardTest(unittest.TestCase):
+    """Гарантия, ради которой пак и написан: личное не уезжает в git.
+
+    `.gitignore` не действует на уже отслеживаемый файл. Значит «закрыт правилом» и
+    «не уедет» — разные вещи, и doctor обязан различать их, иначе зелёный отчёт врёт
+    ровно в том единственном месте, где врать нельзя.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_bytes(
+            (PACK / "scripts" / "gitignore.template").read_bytes())
+        self.me = self.root / "me"
+        (self.me / "tracking").mkdir(parents=True)
+        (self.me / "config.json").write_text(
+            json.dumps({"tz": "Europe/Moscow", "day_rollover": "05:00"}), encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_real_gitignore_closes_the_whole_me_tree(self):
+        for rel in ("personal/diary/2026-07-01.md", "personal/core/people.md",
+                    "business/projects-notes/klient.md", "data/life.db",
+                    "tracking/body-log.md", "inbox/transcripts/planerka.md",
+                    "overrides.md", "weekly/2026-W33.html", "_archive/2026-07/goals-old.md"):
+            path = self.me / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("личное", encoding="utf-8")
+        res = subprocess.run(["git", "status", "--porcelain", "-uall"],
+                             cwd=self.root, capture_output=True, text=True)
+        leaked = [line for line in res.stdout.splitlines() if "/me/" in line or line.endswith("me/")]
+        self.assertEqual(leaked, [], f"git видит личное: {leaked}")
+
+    def test_personal_dirs_written_next_to_me_are_also_closed(self):
+        """Коуч однажды напишет `personal/diary/...` вместо `me/personal/diary/...`."""
+        for rel in ("personal/diary/2026-07-01.md", "business/goals.md",
+                    "data/life.db", "inbox/note.md"):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("личное", encoding="utf-8")
+            self.assertTrue(
+                subprocess.run(["git", "check-ignore", "-q", rel], cwd=self.root).returncode == 0,
+                f"{rel} — личное мимо me/, и оно открыто")
+
+    def test_me_as_symlink_is_closed(self):
+        """Личное на другом диске — штатный способ. Симлинк git считает файлом, не каталогом."""
+        with tempfile.TemporaryDirectory() as other:
+            pack = Path(other) / "pack"
+            outside = Path(other) / "personal"
+            pack.mkdir()
+            outside.mkdir()
+            (outside / "diary.md").write_text("личное", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=pack, check=True)
+            (pack / ".gitignore").write_bytes((PACK / "scripts" / "gitignore.template").read_bytes())
+            (pack / "me").symlink_to(outside)
+            res = subprocess.run(["git", "status", "--porcelain", "-uall"],
+                                 cwd=pack, capture_output=True, text=True)
+            self.assertNotIn("me", res.stdout.replace(".gitignore", ""),
+                             "симлинк уносит в git абсолютный путь машины владельца")
+
+    def test_doctor_sees_already_tracked_personal_file(self):
+        path = self.me / "personal" / "core" / "profile.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("профиль", encoding="utf-8")
+        subprocess.run(["git", "add", "-f", str(path.relative_to(self.root))],
+                       cwd=self.root, check=True, capture_output=True)
+        res = run("doctor.py", root=self.root, now="2026-08-12T12:00:00")
+        self.assertEqual(res.returncode, 1, "файл уже в индексе — правило его не спасёт")
+        self.assertIn("git rm --cached", res.stdout,
+                      "надо дать команду, которая реально лечит, а не install.sh")
+
+    def test_doctor_does_not_report_green_when_me_is_missing(self):
+        missing = Path(self.dir.name) / "nowhere"
+        res = run("doctor.py", root=self.root, me=missing, now="2026-08-12T12:00:00")
+        self.assertNotIn("твои записи закрыты", res.stdout,
+                         "проверять было нечего — значит и говорить «закрыто» нельзя")
+
+
+class PathHygieneTest(unittest.TestCase):
+    """Карта путей в документах не должна расползаться — она уже разъехалась однажды."""
+
+    PERSONAL = ("goals.md", "state.md", "open-loops.md", "decisions.md", "commitments.md",
+                "config.json", "overrides.md")
+
+    def test_no_bare_personal_paths_left_in_pack_docs(self):
+        import re
+        pattern = re.compile(r"`(?!me/)([A-Za-z0-9_./*-]+)`")
+        offenders = []
+        for path in sorted(PACK.rglob("*.md")):
+            if any(part in ("_archive", "__pycache__", "docs", "tests") for part in path.parts):
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                # Строка, где рядом уже стоит полный путь под me/, читается однозначно:
+                # `me/business/` (`goals.md` · `commitments.md`) — перечисление внутри него.
+                if "`me/" in line:
+                    continue
+                for token in pattern.findall(line):
+                    if ".template." in token or token.endswith("TEMPLATE.md"):
+                        continue
+                    head = token.split("/")[0]
+                    if token in self.PERSONAL or head in ("core", "patterns", "weekly", "monthly", "_archive"):
+                        offenders.append(f"{path.relative_to(PACK)}:{number}  `{token}`")
+                    if token.startswith("tracking/") and token not in (
+                            "tracking/metrics-schema.md", "tracking/procedures.md"):
+                        offenders.append(f"{path.relative_to(PACK)}:{number}  `{token}`")
+        self.assertEqual(offenders, [], "личные пути без префикса me/:\n" + "\n".join(offenders))
+
+
+class PackCompletenessTest(unittest.TestCase):
+    """Карта путей и сам пак не должны расходиться — это заявленная гарантия коммита."""
+
+    def test_every_working_file_has_a_template_in_the_pack(self):
+        sys.path.insert(0, str(TOOLS))
+        import coachlib
+        missing = [t for t, _ in coachlib.WORKING_FILES if not (PACK / t).exists()]
+        self.assertEqual(missing, [], f"нет шаблонов: {missing}")
+        self.assertTrue((PACK / "tracking" / "metrics.template.jsonl").exists())
+
+    def test_installer_covers_the_whole_map(self):
+        """Каждый элемент WORKING_FILES и ME_DIRS обязан оказаться на диске после установки."""
+        sys.path.insert(0, str(TOOLS))
+        import coachlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(PACK / "tools", root / "tools",
+                            ignore=shutil.ignore_patterns("tests", "__pycache__"))
+            (root / "scripts").mkdir()
+            (root / "scripts" / "bootstrap.sh").write_bytes(
+                (PACK / "scripts" / "bootstrap.sh").read_bytes())
+            for template in list(PACK.glob("*.template.*")) + list(PACK.glob("*/*.template.*")):
+                dest = root / template.relative_to(PACK)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(template.read_bytes())
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
+            env["COACH_ROOT"] = str(root)
+            res = subprocess.run(["bash", "scripts/bootstrap.sh"], cwd=root,
+                                 capture_output=True, text=True, env=env)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            for rel in coachlib.ME_DIRS:
+                self.assertTrue((root / "me" / rel).is_dir(), f"каталог не создан: me/{rel}")
+            for _, dest in coachlib.WORKING_FILES:
+                self.assertTrue((root / "me" / dest).is_file(), f"файл не создан: me/{dest}")
+            metrics = list((root / "me" / "tracking").glob("metrics-[0-9][0-9][0-9][0-9].jsonl"))
+            self.assertEqual(len(metrics), 1, "файл метрик обязан развернуться из шаблона")
+
+
+class GitignoreHeuristicTest(unittest.TestCase):
+    """Текстовая проверка правил — та, что работает, пока личное ещё вне git."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "me").mkdir()
+        (self.root / "me" / "config.json").write_text(
+            json.dumps({"tz": "Europe/Moscow", "day_rollover": "05:00"}), encoding="utf-8")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def near_miss(self, rules):
+        (self.root / ".gitignore").write_text(rules, encoding="utf-8")
+        return run("doctor.py", root=self.root, now="2026-08-12T12:00:00")
+
+    def test_lookalike_rules_do_not_count_as_protection(self):
+        for rules in ("readme\n", "some/theme\n", "!me/\n", "# me/\n", "home/\n"):
+            with self.subTest(rules=rules.strip()):
+                res = self.near_miss(rules)
+                self.assertEqual(res.returncode, 1, f"«{rules.strip()}» принято за защиту")
+                self.assertIn("не закрывает", res.stdout)
+
+    def test_real_rule_is_accepted(self):
+        res = self.near_miss("me\nme/\n")
+        self.assertIn("выглядит целым", res.stdout)

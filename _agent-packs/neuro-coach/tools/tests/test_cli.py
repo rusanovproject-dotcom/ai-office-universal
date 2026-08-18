@@ -17,15 +17,20 @@ TOOLS = Path(__file__).resolve().parents[1]
 def run(script, *args, root=None, me=None, now=None, stdin=None):
     """Запуск скрипта как его зовёт коуч.
 
+    Окружение собирается ЯВНО, а не наследуется: у владельца пака COACH_ME указывает на его
+    живое личное дерево, и унаследованная переменная заставила бы тесты писать туда. Тест,
+    способный тронуть чужие данные, — это не тест.
+
     `root` — корень фундамента, `me` — корень личного. Тесты, которым важны только данные,
     передают один `root` и получают личное там же: разделение корней проверяется отдельно,
     в test_me_root.py, и незачем размазывать эту проверку по каждому тесту записи дня.
     """
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
     if root:
         env["COACH_ROOT"] = str(root)
-        env.setdefault("COACH_ME", str(root))
-    if me:
+        env["COACH_ME"] = str(me or root)
+    elif me:
         env["COACH_ME"] = str(me)
     if now:
         env["COACH_NOW"] = now
@@ -476,12 +481,12 @@ class TimezoneTest(unittest.TestCase):
 
     def test_installer_takes_tz_from_env(self):
         pack = TOOLS.parent
-        subprocess.run(["rsync", "-a", "--exclude", "__pycache__", f"{pack}/", f"{self.root}/"],
+        subprocess.run(["rsync", "-a", "--exclude", "__pycache__", "--exclude", "me", f"{pack}/", f"{self.root}/"],
                        check=True, capture_output=True)
         (self.root / "me" / "config.json").unlink(missing_ok=True)
-        env = dict(os.environ, COACH_TZ="Asia/Novosibirsk")
-        env.pop("COACH_ROOT", None)
-        env.pop("COACH_ME", None)
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("COACH_ROOT", "COACH_ME", "COACH_NOW", "COACH_TZ")}
+        env["COACH_TZ"] = "Asia/Novosibirsk"
         res = subprocess.run(["bash", "scripts/install.sh"], cwd=self.root, capture_output=True, text=True, env=env)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         cfg = json.loads((self.root / "me" / "config.json").read_text(encoding="utf-8"))
@@ -622,7 +627,7 @@ class BootstrapTest(unittest.TestCase):
         self.root = Path(self.dir.name)
         pack = TOOLS.parent
         subprocess.run(
-            ["rsync", "-a", "--exclude", "__pycache__", f"{pack}/", f"{self.root}/"],
+            ["rsync", "-a", "--exclude", "__pycache__", "--exclude", "me", f"{pack}/", f"{self.root}/"],
             check=True, capture_output=True,
         )
 

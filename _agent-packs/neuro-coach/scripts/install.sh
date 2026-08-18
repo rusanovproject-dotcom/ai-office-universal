@@ -23,12 +23,41 @@ else
   exit 1
 fi
 
-# ---------------------------------------------------------------- 2. Рабочие файлы
+# ---------------------------------------------------------------- 2. Защита записей
+# Идёт ДО разворачивания личного дерева: правило дешевле данных. Раньше между созданием
+# me/ и созданием .gitignore висел блокирующий вопрос про часовой пояс — Ctrl-C на нём
+# оставлял личное на диске вообще без правил.
+# Эталон правил лежит рядом (scripts/gitignore.template) — его не сносит обновление офиса,
+# в отличие от самого .gitignore. Существующий файл НЕ затираем: дописываем недостающее,
+# чужие правила человека остаются на месте.
+if [ ! -f scripts/gitignore.template ]; then
+  say "! не нашёл scripts/gitignore.template — защиту записей проверь сам: python3 tools/doctor.py"
+elif [ ! -f .gitignore ]; then
+  cp scripts/gitignore.template .gitignore
+  say "· .gitignore создан — твои записи остаются на твоём диске"
+else
+  added=0
+  while IFS= read -r rule; do
+    case "$rule" in ""|\#*) continue ;; esac
+    if ! grep -qxF "$rule" .gitignore; then
+      [ "$added" -eq 0 ] && printf '\n# --- восстановлено установщиком коуча ---\n' >> .gitignore
+      printf '%s\n' "$rule" >> .gitignore
+      added=$((added + 1))
+    fi
+  done < scripts/gitignore.template
+  if [ "$added" -gt 0 ]; then
+    say "· дописал в .gitignore недостающих правил: $added (твои строки не тронул)"
+  else
+    say "· .gitignore на месте — твои записи не уедут в git"
+  fi
+fi
+
+# ---------------------------------------------------------------- 3. Рабочие файлы
 bash scripts/bootstrap.sh | sed 's/^/· /'
 
-# ---------------------------------------------------------------- 3. Конфиг (таймзона + откат суток)
+# ---------------------------------------------------------------- 4. Конфиг (таймзона + откат суток)
 # Конфиг — личный файл (таймзона человека, его чат, его расписание), поэтому живёт в me/.
-CONFIG="me/config.json"
+CONFIG="$(python3 -c 'import sys; sys.path.insert(0, "tools"); import coachlib; print(coachlib.me_root() / "config.json")')"
 if [ -f "$CONFIG" ]; then
   say "· $CONFIG уже есть — не трогаю"
 else
@@ -55,7 +84,7 @@ else
 
   # chat_id пустой: его вписывает движок бота при первом контакте, руками угадывать нечего.
   # Расписание — заготовка ритуалов; проактив включает движок, пак сам никуда не стучится.
-  mkdir -p me
+  mkdir -p "$(dirname "$CONFIG")"
   cat > "$CONFIG" <<JSON
 {
   "tz": "$TZ_NAME",
@@ -78,7 +107,7 @@ JSON
   fi
 fi
 
-# ---------------------------------------------------------------- 4. Разрешения Claude Code
+# ---------------------------------------------------------------- 5. Разрешения Claude Code
 mkdir -p .claude
 if [ -f .claude/settings.json ]; then
   say "· .claude/settings.json уже есть — не трогаю"
@@ -113,32 +142,6 @@ else
 }
 JSON
   say "· .claude/settings.json создан — скрипты больше не спрашивают доступ каждый вечер"
-fi
-
-# ---------------------------------------------------------------- 5. Защита записей
-# Эталон правил лежит рядом (scripts/gitignore.template) — его не сносит обновление офиса,
-# в отличие от самого .gitignore. Существующий файл НЕ затираем: дописываем недостающее,
-# чужие правила человека остаются на месте.
-if [ ! -f scripts/gitignore.template ]; then
-  say "! не нашёл scripts/gitignore.template — защиту записей проверь сам: python3 tools/doctor.py"
-elif [ ! -f .gitignore ]; then
-  cp scripts/gitignore.template .gitignore
-  say "· .gitignore создан — твои записи остаются на твоём диске"
-else
-  added=0
-  while IFS= read -r rule; do
-    case "$rule" in ""|\#*) continue ;; esac
-    if ! grep -qxF "$rule" .gitignore; then
-      [ "$added" -eq 0 ] && printf '\n# --- восстановлено установщиком коуча ---\n' >> .gitignore
-      printf '%s\n' "$rule" >> .gitignore
-      added=$((added + 1))
-    fi
-  done < scripts/gitignore.template
-  if [ "$added" -gt 0 ]; then
-    say "· дописал в .gitignore недостающих правил: $added (твои строки не тронул)"
-  else
-    say "· .gitignore на месте — твои записи не уедут в git"
-  fi
 fi
 
 # ---------------------------------------------------------------- 6. Самопроверка

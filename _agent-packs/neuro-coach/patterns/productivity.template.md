@@ -28,7 +28,7 @@ updated: 2026-05-23
 **Пороги (читать буквально):**
 - `hypothesis → confirmed`: ≥10 точек И ≥3 недели. Оба условия.
 - `confirmed → core`: держится 4+ недели после confirmed.
-- TTL: hypothesis без порога за 6 недель → `_archive`.
+- TTL: hypothesis без порога за 6 недель → `me/_archive`.
 
 <!-- паттерн в статусе confirmed/core промоутится в ядро в MONTHLY-свёртке: стратегия → core/what-works.md, устойчивый факт (напр. пики энергии) → profile.операционка -->
 

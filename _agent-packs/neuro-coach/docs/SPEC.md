@@ -40,20 +40,20 @@
 
 ```
 СЛОЙ 0  IDENTITY    soul.md · method.md          кто коуч, как говорит, ремесло, защита от тирании метрик, красная линия
-СЛОЙ 1  КТО ЧЕЛОВЕК core/profile.md              ОСНОВА. автозагрузка. факты + операционка + как решает + рефлексия + стиль
-        (медленный) core/drives.md               зажигает/бежит/защиты/ценности/противоречие/силы. автозагрузка
-                    core/history.md              срывы и что вытащило + брошенные + поворотные (по запросу)
-                    core/people.md               значимые люди (по триггеру: имя ИЛИ реляционная лексика)
-СЛОЙ 2  ВЫУЧЕНО     patterns/*.md                паттерн со статусом, тип: корреляция / поведение (вкл. гипотеза-о-человеке)
-                    core/what-works.md           срез confirmed/core, ≤25, автозагрузка
+СЛОЙ 1  КТО ЧЕЛОВЕК me/personal/core/profile.md              ОСНОВА. автозагрузка. факты + операционка + как решает + рефлексия + стиль
+        (медленный) me/personal/core/drives.md               зажигает/бежит/защиты/ценности/противоречие/силы. автозагрузка
+                    me/personal/core/history.md              срывы и что вытащило + брошенные + поворотные (по запросу)
+                    me/personal/core/people.md               значимые люди (по триггеру: имя ИЛИ реляционная лексика)
+СЛОЙ 2  ВЫУЧЕНО     me/personal/patterns/*.md                паттерн со статусом, тип: корреляция / поведение (вкл. гипотеза-о-человеке)
+                    me/personal/core/what-works.md           срез confirmed/core, ≤25, автозагрузка
 СЛОЙ 3  ACCOUNT.    goals.md                     каскад 3г→год→мес→неделя (+ставка, кому обещано, week_focuses)
                     commitments.md               привычки + стрик + зачем + лучший/мес%. ГЛАВНАЯ привычка = «Ежедневный чек»
                     decisions.md                 решения + «отпустил цель» (active/archive)
                     open-loops.md                к чему вернуться (кто грузит, по дате)
-СЛОЙ 4  ТРЕКИНГ     tracking/daily/YYYY-MM/DD.md  текст + эмоция + итог + секция «3 ключевые» (без дублей чисел)
-                    tracking/metrics-YYYY.jsonl  ЕДИНСТВЕННЫЙ источник чисел (1 строка = 1 день)
-СЛОЙ 5  СВЁРТКИ     weekly/YYYY-WXX.md           отчёт-комбо: сторителлинг (6 блоков) + дашборд-блок + кеш-сводка метрик
-                    monthly/YYYY-MM.md           тренд (читает только weekly месяца) → промоушн в ядро
+СЛОЙ 4  ТРЕКИНГ     me/tracking/daily/YYYY-MM/DD.md  текст + эмоция + итог + секция «3 ключевые» (без дублей чисел)
+                    me/tracking/metrics-YYYY.jsonl  ЕДИНСТВЕННЫЙ источник чисел (1 строка = 1 день)
+СЛОЙ 5  СВЁРТКИ     me/weekly/YYYY-WXX.md           отчёт-комбо: сторителлинг (6 блоков) + дашборд-блок + кеш-сводка метрик
+                    me/monthly/YYYY-MM.md           тренд (читает только weekly месяца) → промоушн в ядро
 СЛУЖЕБНОЕ           state.md                     курсоры + cold_start + большой контракт + relationship_phase + контур недели + wheel_baseline
                     _archive/                    свёрнутое сырьё (recoverable)
 ```
@@ -182,8 +182,8 @@ RECOVERY vs CRISIS: **RECOVERY = я заметил спад (данные/тих
 
 | Линза | Сигнал | Грузит | Ходы |
 |-------|--------|--------|------|
-| Тело/энергия | energy↓ / charge↓ / сон↓ / rested низкий при норме | patterns/energy | восстановление, ритм |
-| Фокус/продуктивность | первая из 3 ключевых не закрыта (tasks_done<1) / focus↓ | patterns/productivity | приоритет, что убрать |
+| Тело/энергия | energy↓ / charge↓ / сон↓ / rested низкий при норме | me/personal/patterns/energy | восстановление, ритм |
+| Фокус/продуктивность | первая из 3 ключевых не закрыта (tasks_done<1) / focus↓ | me/personal/patterns/productivity | приоритет, что убрать |
 | **Смысл** (вкл. под-режим Идентичность) | meaning↓; «я не тот», «перерос» | drives + history | «зачем», ценности; в под-режиме — кто я, согласие жизни с собой |
 | Отношения | имя из people ИЛИ реляционная лексика | people + open-loops | динамика с конкретным человеком |
 | Решения | «не знаю что выбрать» | profile(как решает) + decisions | GROW, критерии, вынести выбор |
@@ -224,8 +224,8 @@ coach/
 ├── tracking/
 │   ├── daily/YYYY-MM/DD.md
 │   └── metrics-YYYY.jsonl
-├── weekly/YYYY-WXX.md
-├── monthly/YYYY-MM.md
+├── me/weekly/YYYY-WXX.md
+├── me/monthly/YYYY-MM.md
 ├── skills/
 │   ├── first-session.md  goal-setting.md  morning-check.md  evening-check.md  review.md
 │   ├── recovery.md  crisis.md  deep-session.md  celebrate.md
@@ -308,7 +308,7 @@ check_done = none И не freeze → стрик РВЁТСЯ → 0
 | Поле | Когда дозревает | Кто дописывает |
 |------|-----------------|----------------|
 | profile.как решает, profile.рефлексия | ~14 день | **процедура `cold-start review`** (триггер в роутере: `cold_start:true` И `onboarded_at` заполнен И ≥14 дней) → исполняется пост-шагом ближайшего MORNING/EVENING/DEEP, использует секцию «cold-start review» из `first-session.md` → выставить `cold_start: false`. NB: сам `first-session` после онбординга не перезапускается — флип делает именно этот триггер, не онбординг-навык |
-| profile.операционка (пики энергии) | 4+ нед | `MONTHLY`: confirmed-паттерн из patterns/energy → промоушн в profile |
+| profile.операционка (пики энергии) | 4+ нед | `MONTHLY`: confirmed-паттерн из me/personal/patterns/energy → промоушн в profile |
 | drives.защиты, drives.противоречие | 3-6 нед | сначала `me/personal/patterns/`(hypothesis); навыки recovery/crisis/deep-session пост-шагом «зафиксируй обнаруженное»; подтверждено → промоушн в drives |
 | history.срывы (новые) | после каждого спада | recovery/crisis пост-шагом «допиши что вытащило» |
 | drives.Сильные стороны (топ-5) | ~14 день | **cold-start review** активным вопросом «на что опираешься, что вытаскивает» (единственный писатель). БЕЗ него поле пусто навсегда — а его читают celebrate и RECOVERY («на чём держался в худшую неделю»). Закрывает регрессию C3. NB: рабочие МЕХАНИЗМЫ из побед/спадов идут в `what-works` через `patterns` (celebrate/recovery) — это другое поле, не путать с характерными силами |

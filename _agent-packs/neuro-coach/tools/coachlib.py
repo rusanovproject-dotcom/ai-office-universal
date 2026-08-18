@@ -86,13 +86,15 @@ class ValidationError(ValueError):
 def pack_root() -> Path:
     """Корень фундамента: шаблоны, скрипты, разрешения. `COACH_ROOT` перебивает — для тестов."""
     override = os.environ.get("COACH_ROOT")
-    return Path(override) if override else Path(__file__).resolve().parents[1]
+    # resolve() обязателен: относительный путь в переменной сделал бы корень зависимым от
+    # того, из какой папки запущен скрипт — два разных файла метрик и прыгающий стрик.
+    return Path(override).expanduser().resolve() if override else Path(__file__).resolve().parents[1]
 
 
 def me_root() -> Path:
     """Корень личного. `COACH_ME` перебивает — личное можно держать вообще вне пака."""
     override = os.environ.get("COACH_ME")
-    return Path(override) if override else pack_root() / "me"
+    return Path(override).expanduser().resolve() if override else pack_root() / "me"
 
 
 # Рабочие файлы человека: где лежит шаблон в фундаменте → куда встаёт рабочая копия в личном.
@@ -127,14 +129,41 @@ ME_DIRS = (
     "tracking/daily",
     "weekly",
     "monthly",
+    # Свёрнутое сырьё — это тексты дней человека. Держим внутри границы, а не в корне пака:
+    # снаружи его закрывало отдельное правило, а правило, живущее отдельно, однажды снимут.
+    "_archive",
 )
 
-# Старая раскладка: личное лежало в корне пака. Инстансы, поставленные до разделения,
-# держат данные тут — doctor обязан сказать об этом вслух, а не молча смотреть в пустое me/.
-LEGACY_PERSONAL = (
-    "goals.md", "state.md", "open-loops.md", "decisions.md", "commitments.md",
-    "core/profile.md", "patterns/energy.md",
-)
+def legacy_personal(pack: Path) -> list:
+    """Личные файлы, оставшиеся в КОРНЕ пака от раскладки до разделения корней.
+
+    Считаем по факту на диске, а не по списку известных имён. Короткий список уже показал
+    свою цену: инстанс, где человек делал только вечерние чеки (в корне лежат одни
+    `tracking/metrics-*.jsonl`), не попадал ни под одно имя — и обновление тихо подсовывало
+    коучу пустую историю. Стрик со ста днями превращался в ноль, а самопроверка говорила
+    «истории пока нет, начнём с первого вечернего чека».
+    """
+    found = []
+    for _, dest in WORKING_FILES:
+        # `personal/core/profile.md` в новой раскладке — это `core/profile.md` в старой
+        old = dest.split("/")[-1] if dest.startswith("personal/") else dest.split("/")[-1]
+        prefix = ""
+        if dest.startswith("personal/core/"):
+            prefix = "core/"
+        elif dest.startswith("personal/patterns/"):
+            prefix = "patterns/"
+        candidate = pack / (prefix + old)
+        if candidate.is_file():
+            found.append(prefix + old)
+    for pattern in ("tracking/metrics-[0-9][0-9][0-9][0-9].jsonl", "tracking/daily/*",
+                    "weekly/[0-9]*", "monthly/[0-9]*", "_archive/*"):
+        for path in sorted(pack.glob(pattern)):
+            if path.name in ("TEMPLATE.md", ".gitkeep"):
+                continue
+            found.append(str(path.relative_to(pack)))
+    if (pack / "config.json").is_file():
+        found.append("config.json")
+    return found
 
 
 # --------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ name: monthly
 month: YYYY-MM
 ---
 
-<!-- Реальный тренд ляжет как monthly/YYYY-MM.md. Это шаблон месячной свёртки. -->
+<!-- Реальный тренд ляжет как me/monthly/YYYY-MM.md. Это шаблон месячной свёртки. -->
 <!-- ЧИТАЕТ ТОЛЬКО 4-5 weekly месяца + их кеш-сводки. НИКОГДА не daily — иначе захлебнётся на масштабе. -->
 <!-- Тон — soul.md. Позиция свидетеля, как в weekly, но на горизонте месяца. -->
 <!-- Процедура (тренд → промоушн) — tracking/procedures.md. -->
@@ -57,6 +57,6 @@ month: YYYY-MM
 ## ⬆️ Промоушн (выполнен только при записи в state)
 <!-- паттерн дорос → стратегия в ядро. Промоушн без записи в state.md = НЕ выполнен. -->
 
-- [ ] `confirmed`/`core` паттерн из `me/personal/patterns/` → стратегия в `me/personal/core/what-works.md`
+- [ ] `confirmed`/`me/personal/core` паттерн из `me/personal/patterns/` → стратегия в `me/personal/core/what-works.md`
 - [ ] устойчивый факт (напр. пики энергии) → `me/personal/core/profile.md` операционка
 - [ ] записать факт промоушна в `me/state.md` (last_monthly + что промоутнул)

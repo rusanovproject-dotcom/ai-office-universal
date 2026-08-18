@@ -65,4 +65,4 @@ bash scripts/update.sh
 
 ## 7. Приватность
 
-Память на твоём диске. Личные файлы (`me/personal/core/profile.md`, `me/business/goals.md`, `me/state.md`, дневники, метрики) — в `.gitignore`, git их не видит: в репозиторий уезжают только пустые шаблоны (`*.template.*`). Дневники `me/tracking/daily/`, отчёты `me/weekly/`/`me/monthly/` и `_archive/` тоже исключены. Реальный коучинг веди в **отдельном клоне** от публичного шаблона.
+Память на твоём диске. Личные файлы (`me/personal/core/profile.md`, `me/business/goals.md`, `me/state.md`, дневники, метрики) — в `.gitignore`, git их не видит: в репозиторий уезжают только пустые шаблоны (`*.template.*`). Дневники `me/tracking/daily/`, отчёты `me/weekly/`/`me/monthly/` и `me/_archive/` тоже исключены. Реальный коучинг веди в **отдельном клоне** от публичного шаблона.

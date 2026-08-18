@@ -1,7 +1,7 @@
 ---
 name: weekly-report
 type: под-компонент (генератор отчёта, не режим)
-loads: weekly/YYYY-WXX.md (готовый markdown) → рендер HTML/PDF
+loads: me/weekly/YYYY-WXX.md (готовый markdown) → рендер HTML/PDF
 triggers: вызывается из review при свёртке WEEKLY · ИЛИ «покажи отчёт за неделю», «отчёт картинкой»
 goal: отрендерить недельный отчёт-комбо — сторителлинг + дашборд на одной странице
 ---

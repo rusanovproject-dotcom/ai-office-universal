@@ -46,22 +46,7 @@ files:
     recursive: true
     exclude: [install.md]
     preserve_if_exists:        # личные файлы ученика не затирать при переустановке
-      - core/profile.md
-      - core/drives.md
-      - core/history.md
-      - core/people.md
-      - core/what-works.md
-      - goals.md
-      - state.md
-      - config.json            # таймзона инстанса
-      - .gitignore             # защита записей; переустановка её не откатывает
-      - .claude/settings.json  # разрешения; человек мог их править
-      - open-loops.md          # тревоги и обещания
-      - decisions.md           # отпущенные цели и почему
-      - commitments.md         # привычки и стрик-кеш
-      - patterns/*.md          # подтверждённые паттерны (кроме *.template.md)
-      - tracking/metrics-*.jsonl
-      - tracking/daily/
+      - me/                      # весь личный каталог: границу держит один путь
       - weekly/
       - monthly/
 ```
