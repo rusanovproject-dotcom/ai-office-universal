@@ -63,6 +63,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     head -5 <<<"$pd" | sed 's/^/     • /' >&2
     echo "   ПД едут только в приватный контур, не в этот репо." >&2
   fi
+
+  # 3) Личное коуча: дневник состояния, метрики, профиль, тревоги и обещания, паттерны.
+  #    Первая линия — вложенный .gitignore коуча, но его уже сносило обновлением офиса,
+  #    поэтому здесь независимая проверка. В git легитимно едут только шаблоны и движок.
+  coach="$(grep -E '(^|/)agents/neuro-coach/' <<<"$files" \
+        | grep -vE '\.template\.[a-z]+$|/TEMPLATE\.md$|(^|/)agents/neuro-coach/(skills|tools|scripts|docs|_archive)/' \
+        | grep -vE '(^|/)agents/neuro-coach/(CLAUDE|README|INSTALL-standalone|install|router|soul|method|method-frameworks)\.md$' \
+        | grep -vE '(^|/)agents/neuro-coach/(\.gitignore|\.claude/settings\.json)$' \
+        | grep -vE '/\.gitkeep$' || true)"
+  if [[ -n "$coach" ]]; then
+    blocked=1
+    echo "⛔ ПД-ГЕЙТ: в коммитах '$local_ref' — личные записи коуча (дневник / метрики / профиль):" >&2
+    head -5 <<<"$coach" | sed 's/^/     • /' >&2
+    echo "   Это дневник состояния человека. В git едут только шаблоны коуча, не заполненные файлы." >&2
+    echo "   Проверь защиту: cd office/agents/neuro-coach && python3 tools/doctor.py" >&2
+  fi
 done
 
 [[ "$blocked" == 1 ]] && echo "   Осознанный обход (на свой страх): git push --no-verify" >&2

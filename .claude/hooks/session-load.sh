@@ -67,6 +67,16 @@ if [ "${inbox_n:-0}" -gt 0 ]; then
   add_sig inbox "В inbox/ лежит файлов: $inbox_n. Скажи пользователю: «есть неразобранное — скажи \"разбери инбокс\"»."
 fi
 
+# Коуч: вечер вчера не закрыт. Это НЕ проактив коуча (в первой фазе он не стучится сам) —
+# просто строка офиса при входе. Молчит, если коуча нет, день закрыт или истории ещё нет.
+COACH_DOCTOR="office/agents/neuro-coach/tools/doctor.py"
+if [ -f "$COACH_DOCTOR" ] && command -v python3 >/dev/null 2>&1; then
+  coach_line=$(python3 "$COACH_DOCTOR" --hook 2>/dev/null)
+  if [ -n "$coach_line" ]; then
+    add_sig coach "$coach_line. Скажи пользователю ОДНОЙ строкой, без нажима: «вечер вчера остался незакрытым — коуч доберёт, если захочешь: открой папку office/agents/neuro-coach/ отдельной сессией и скажи \"вечерний чек\"». Не уговаривай и не повторяй дважды."
+  fi
+fi
+
 over_limit=""
 for m in office/agents/*/memory.md; do
   [ -f "$m" ] || continue

@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 tools/checkin.py:*)",
+      "Bash(python3 tools/report.py:*)",
+      "Bash(python3 tools/doctor.py:*)",
+      "Bash(bash scripts/install.sh:*)",
+      "Bash(bash scripts/bootstrap.sh:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/doctor.py\" --hook 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+  }
+}

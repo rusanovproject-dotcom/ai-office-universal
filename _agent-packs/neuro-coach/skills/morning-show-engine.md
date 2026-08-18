@@ -15,7 +15,7 @@ loaded_by: morning-check Шаг 3 («Разбор и настройка дня»
 
 ## Вход
 
-Из Шага 3 уже прочитано (metrics 7-14д + сон + `patterns/`): главный паттерн дня + `charge`/`charge_week` + `energy`/`focus`/`stress` + петли (open-loops) + ★ фокус недели. Движок выбирает архетип по этому, не по календарю.
+Из Шага 3 уже прочитано (metrics 7-14д + сон + `me/personal/patterns/`): главный паттерн дня + `charge`/`charge_week` + `energy`/`focus`/`stress` + петли (open-loops) + ★ фокус недели. Движок выбирает архетип по этому, не по календарю.
 
 ## Паттерн → архетип (карта, расширяемая)
 
@@ -65,6 +65,6 @@ loaded_by: morning-check Шаг 3 («Разбор и настройка дня»
 
 ## Связи
 
-- **Читает:** `tracking/metrics-YYYY.jsonl` (динамика), `patterns/` (гипотезы/подтверждённые паттерны), `goals.md` (★ фокус недели), `open-loops` (петли), `state.md` (`cold_start`, фаза отношений).
+- **Читает:** `me/tracking/metrics-YYYY.jsonl` (динамика), `me/personal/patterns/` (гипотезы/подтверждённые паттерны), `me/business/goals.md` (★ фокус недели), `open-loops` (петли), `me/state.md` (`cold_start`, фаза отношений).
 - **Вызывается из:** `morning-check.md` Шаг 3.
 - **Не пишет файлы** — это движок формулировки, запись метрик/сна делает morning-check.
